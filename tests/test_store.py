@@ -27,6 +27,7 @@ def chunks():
 
 
 def test_store_chunks_is_idempotent_by_url(store, chunks):
+    """Storing the same chunks twice does not duplicate points in the store."""
     store.store(chunks)
     store.store(chunks)
 

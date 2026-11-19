@@ -20,6 +20,7 @@ ARTICLE_URL = "https://boliviaverifica.bo/2026/11/18/garcia-linera-vaticano/"
 
 
 def test_parses_article_into_verification():
+    """An article page parses into a Verification with title, verdict, date and URL."""
     verification = Verification.from_html(ARTICLE_HTML, ARTICLE_URL)
 
     assert verification.title == ARTICLE_TITLE
@@ -30,6 +31,7 @@ def test_parses_article_into_verification():
 
 
 def test_chunks_carry_metadata():
+    """Each chunk carries the title, verdict, date and URL of its verification."""
     verification = Verification.from_html(ARTICLE_HTML, ARTICLE_URL)
 
     chunks = verification.chunks()

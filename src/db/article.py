@@ -1,3 +1,5 @@
+"""Domain model for Bolivia Verifica verifications and their text chunks."""
+
 from dataclasses import dataclass
 from datetime import date, datetime
 
@@ -6,6 +8,8 @@ from bs4 import BeautifulSoup
 
 @dataclass
 class Chunk:
+    """A piece of a verification's text carrying its citation metadata."""
+
     text: str
     title: str
     verdict: str
@@ -15,6 +19,8 @@ class Chunk:
 
 @dataclass
 class Verification:
+    """A single Bolivia Verifica verification with its citation data."""
+
     title: str
     text: str
     verdict: str
@@ -23,6 +29,12 @@ class Verification:
 
     @classmethod
     def from_html(cls, html: str, url: str) -> "Verification":
+        """Parse a verification from its article HTML page.
+
+        Args:
+            html: Raw HTML of the article page.
+            url: Canonical URL of the article.
+        """
         page = BeautifulSoup(html, "html.parser")
         return cls(
             title=cls.title_of(page),
@@ -33,6 +45,7 @@ class Verification:
         )
 
     def chunks(self) -> list["Chunk"]:
+        """Split the article text into chunks that carry citation metadata."""
         pieces = [line.strip() for line in self.text.splitlines() if line.strip()]
         return [
             Chunk(
@@ -64,6 +77,11 @@ class Verification:
 
 
 def text_of(page: BeautifulSoup, selector: str, separator: str = "", strip: bool = False) -> str:
+    """Extract the text of the first element matching a selector.
+
+    Raises:
+        ValueError: When no element matches the selector.
+    """
     tag = page.select_one(selector)
     if tag is None:
         raise ValueError(f"Element not found: {selector}")

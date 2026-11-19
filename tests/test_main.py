@@ -72,6 +72,7 @@ def client():
 
 
 def test_run_collect_store_prints_summary(session, client):
+    """Running collect and store over a two-article corpus prints the expected summary."""
     buffer = io.StringIO()
 
     with redirect_stdout(buffer):
