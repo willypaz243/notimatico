@@ -8,7 +8,15 @@ from bs4 import BeautifulSoup
 
 @dataclass
 class Chunk:
-    """A piece of a verification's text carrying its citation metadata."""
+    """A piece of a verification's text carrying its citation metadata.
+
+    Attributes:
+        text: The chunk's text content.
+        title: Title of the source article.
+        verdict: Verdict assigned to the article (e.g. "Falso").
+        published: Publication date of the article.
+        url: Canonical URL of the source article.
+    """
 
     text: str
     title: str
@@ -19,7 +27,15 @@ class Chunk:
 
 @dataclass
 class Verification:
-    """A single Bolivia Verifica verification with its citation data."""
+    """A single Bolivia Verifica verification with its citation data.
+
+    Attributes:
+        title: Title of the verification article.
+        text: Full text content of the article.
+        verdict: Verdict assigned to the article (e.g. "Falso").
+        published: Publication date of the article.
+        url: Canonical URL of the article.
+    """
 
     title: str
     text: str
@@ -78,6 +94,15 @@ class Verification:
 
 def text_of(page: BeautifulSoup, selector: str, separator: str = "", strip: bool = False) -> str:
     """Extract the text of the first element matching a selector.
+
+    Args:
+        page: Parsed article page.
+        selector: CSS selector of the element to extract.
+        separator: String inserted between nested text fragments.
+        strip: Whether to strip whitespace from the extracted text.
+
+    Returns:
+        The extracted text.
 
     Raises:
         ValueError: When no element matches the selector.

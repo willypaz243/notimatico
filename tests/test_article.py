@@ -20,7 +20,13 @@ ARTICLE_URL = "https://boliviaverifica.bo/2026/11/18/garcia-linera-vaticano/"
 
 
 def test_parses_article_into_verification():
-    """An article page parses into a Verification with title, verdict, date and URL."""
+    """Parsing an article page yields a Verification with its citation fields.
+
+    Given an article page with a title, a verdict category, a publication
+    date and body content, Verification.from_html returns a Verification
+    whose title, verdict and publication date match the page, whose URL is
+    the one passed in, and whose text contains the body content.
+    """
     verification = Verification.from_html(ARTICLE_HTML, ARTICLE_URL)
 
     assert verification.title == ARTICLE_TITLE
@@ -31,7 +37,12 @@ def test_parses_article_into_verification():
 
 
 def test_chunks_carry_metadata():
-    """Each chunk carries the title, verdict, date and URL of its verification."""
+    """Chunking an article splits its text and repeats its citation data.
+
+    Given an article whose body has two paragraphs, chunks() returns one
+    chunk per paragraph, and every chunk repeats the article's title,
+    verdict, publication date and URL so it can be cited on its own.
+    """
     verification = Verification.from_html(ARTICLE_HTML, ARTICLE_URL)
 
     chunks = verification.chunks()

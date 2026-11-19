@@ -14,14 +14,26 @@ VECTOR_SIZE = 384
 
 
 class ChunkStore:
-    """Stores verification chunks in a Qdrant collection."""
+    """Stores verification chunks in a Qdrant collection.
+
+    Attributes:
+        client: Qdrant client that holds the collection.
+        embedder: Local model used to embed chunk texts.
+    """
 
     def __init__(self, client: QdrantClient):
         self.client = client
         self.embedder = SentenceTransformer(EMBEDDING_MODEL, device="cpu")
 
     def store(self, chunks: list[Chunk]) -> int:
-        """Embed and upsert the chunks, replacing any previous points of the same article."""
+        """Embed and upsert the chunks, replacing any previous points of the same article.
+
+        Args:
+            chunks: Chunks to store.
+
+        Returns:
+            The number of points written.
+        """
         self.ensure_collection()
         vectors = self.embedder.encode([chunk.text for chunk in chunks])
         points = [
@@ -31,7 +43,11 @@ class ChunkStore:
         return len(points)
 
     def count(self) -> int:
-        """Return the number of stored points."""
+        """Return the number of stored points.
+
+        Returns:
+            The total number of points in the collection.
+        """
         return self.client.count(COLLECTION).count
 
     def ensure_collection(self) -> None:
@@ -45,7 +61,16 @@ class ChunkStore:
 
     @staticmethod
     def point_for(chunk: Chunk, index: int, vector: list[float]) -> PointStruct:
-        """Build the Qdrant point for a chunk, with a deterministic id."""
+        """Build the Qdrant point for a chunk, with a deterministic id.
+
+        Args:
+            chunk: Chunk whose text and metadata fill the point.
+            index: Position of the chunk within its article.
+            vector: Embedding of the chunk's text.
+
+        Returns:
+            The point ready to be upserted.
+        """
         # Deterministic id: re-storing the same article replaces its points.
         point_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{chunk.url}#{index}")
         return PointStruct(
