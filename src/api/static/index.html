@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cocha AI · RAG Naive</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+      }
+      textarea {
+        width: 100%;
+        min-height: 5rem;
+        font: inherit;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 0.5rem;
+        padding: 0.5rem 1rem;
+        font: inherit;
+        cursor: pointer;
+      }
+      .answer {
+        margin-top: 1rem;
+        padding: 1rem;
+        border: 1px solid #ccc;
+        border-radius: 0.5rem;
+        white-space: pre-wrap;
+      }
+      .source {
+        margin-top: 0.5rem;
+        font-size: 0.9rem;
+        color: #444;
+      }
+      .source a {
+        color: #06c;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>¿Qué verificación buscas?</h1>
+    <textarea id="question" placeholder="Ej: ¿Es cierto que…?"></textarea>
+    <button id="ask">Preguntar</button>
+
+    <div id="answer" class="answer hidden"></div>
+    <div id="source" class="source hidden"></div>
+
+    <script>
+      const questionEl = document.getElementById("question");
+      const askBtn = document.getElementById("ask");
+      const answerEl = document.getElementById("answer");
+      const sourceEl = document.getElementById("source");
+
+      askBtn.addEventListener("click", async () => {
+        const question = questionEl.value.trim();
+        if (!question) return;
+        answerEl.textContent = "Pensando…";
+        sourceEl.classList.add("hidden");
+        answerEl.classList.remove("hidden");
+        const res = await fetch("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question }),
+        });
+        const data = await res.json();
+        answerEl.textContent = data.answer;
+        if (!data.source) {
+          sourceEl.classList.add("hidden");
+          return;
+        }
+        const s = data.source;
+        sourceEl.textContent = `Fuente: ${s.title} · ${s.verdict} · ${s.published} — `;
+        const link = document.createElement("a");
+        link.href = s.url;
+        link.target = "_blank";
+        link.textContent = s.url;
+        sourceEl.append(link);
+        sourceEl.classList.remove("hidden");
+      });
+    </script>
+  </body>
+</html>

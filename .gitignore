@@ -11,3 +11,7 @@ wheels/
 
 # Local planning / agent files
 .opencode/
+.pi/
+
+# Local environment (API keys)
+.env
