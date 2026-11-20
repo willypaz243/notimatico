@@ -2,9 +2,12 @@
 
 import uuid
 
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
+from langchain_huggingface import HuggingFaceEmbeddings
+from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, PointStruct, VectorParams
-from sentence_transformers import SentenceTransformer
+from qdrant_client.models import Distance, VectorParams
 
 from src.db.article import Chunk
 
@@ -18,12 +21,15 @@ class ChunkStore:
 
     Attributes:
         client: Qdrant client that holds the collection.
-        embedder: Local model used to embed chunk texts.
+        vector_store: Vector store used to embed and upsert the chunks.
     """
 
-    def __init__(self, client: QdrantClient):
+    def __init__(self, client: QdrantClient, embeddings: Embeddings | None = None):
         self.client = client
-        self.embedder = SentenceTransformer(EMBEDDING_MODEL, device="cpu")
+        self._ensure_collection()
+        self.vector_store = QdrantVectorStore(
+            client, COLLECTION, embedding=embeddings or self._default_embeddings()
+        )
 
     def store(self, chunks: list[Chunk]) -> int:
         """Embed and upsert the chunks, replacing any previous points of the same article.
@@ -34,13 +40,8 @@ class ChunkStore:
         Returns:
             The number of points written.
         """
-        self.ensure_collection()
-        vectors = self.embedder.encode([chunk.text for chunk in chunks])
-        points = [
-            self.point_for(chunk, index, vectors[index]) for index, chunk in enumerate(chunks)
-        ]
-        self.client.upsert(COLLECTION, points=points, wait=True)
-        return len(points)
+        self.vector_store.add_documents(self._documents_for(chunks), ids=self._ids_for(chunks))
+        return len(chunks)
 
     def count(self) -> int:
         """Return the number of stored points.
@@ -50,7 +51,12 @@ class ChunkStore:
         """
         return self.client.count(COLLECTION).count
 
-    def ensure_collection(self) -> None:
+    @staticmethod
+    def _default_embeddings() -> Embeddings:
+        # CPU so the embedder does not contend with the LLM server for GPU memory.
+        return HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={"device": "cpu"})
+
+    def _ensure_collection(self) -> None:
         """Create the collection when it does not exist yet."""
         if self.client.collection_exists(COLLECTION):
             return
@@ -60,27 +66,29 @@ class ChunkStore:
         )
 
     @staticmethod
-    def point_for(chunk: Chunk, index: int, vector: list[float]) -> PointStruct:
-        """Build the Qdrant point for a chunk, with a deterministic id.
+    def _documents_for(chunks: list[Chunk]) -> list[Document]:
+        """Build the LangChain documents for the chunks.
 
-        Args:
-            chunk: Chunk whose text and metadata fill the point.
-            index: Position of the chunk within its article.
-            vector: Embedding of the chunk's text.
-
-        Returns:
-            The point ready to be upserted.
+        The layout matches what QdrantVectorStore reads back: the text under
+        ``page_content`` and the citation fields nested under ``metadata``.
         """
-        # Deterministic id: re-storing the same article replaces its points.
-        point_id = uuid.uuid5(uuid.NAMESPACE_URL, f"{chunk.url}#{index}")
-        return PointStruct(
-            id=point_id,
-            vector=vector,
-            payload={
-                "text": chunk.text,
-                "title": chunk.title,
-                "verdict": chunk.verdict,
-                "published": chunk.published.isoformat(),
-                "url": chunk.url,
-            },
-        )
+        return [
+            Document(
+                page_content=chunk.text,
+                metadata={
+                    "title": chunk.title,
+                    "verdict": chunk.verdict,
+                    "published": chunk.published.isoformat(),
+                    "url": chunk.url,
+                },
+            )
+            for chunk in chunks
+        ]
+
+    @staticmethod
+    def _ids_for(chunks: list[Chunk]) -> list[str]:
+        """Deterministic ids: re-storing the same article replaces its points."""
+        return [
+            str(uuid.uuid5(uuid.NAMESPACE_URL, f"{chunk.url}#{index}"))
+            for index, chunk in enumerate(chunks)
+        ]
