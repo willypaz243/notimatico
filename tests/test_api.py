@@ -9,11 +9,12 @@ from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
 
 from src.agents.advanced.agent import AdvancedAgent
-from src.agents.factory import build_lexical_index, build_retriever
+from src.agents.factory import build_advanced_retriever, build_lexical_index, build_retriever
 from src.agents.naive.agent import NaiveAgent
 from src.api.app import create_app, get_advanced_agent, get_naive_agent
 from src.db.article import Verification
 from src.db.store import ChunkStore
+from tests.advanced.test_advanced_retriever import FirstNCompressor
 from tests.advanced.test_agent import RetrieverThatFindsNothing
 
 ARTICLE_HTML = """
@@ -60,13 +61,7 @@ def empty_agent() -> NaiveAgent:
 
 def unused_advanced_agent() -> AdvancedAgent:
     """Advanced agent that finds nothing, for tests that never call it."""
-    return AdvancedAgent(
-        RetrieverThatFindsNothing(),
-        RetrieverThatFindsNothing(),
-        lambda query, documents: list(documents),
-        RunnableLambda(FakeLLM()),
-        top_k=1,
-    )
+    return AdvancedAgent(RetrieverThatFindsNothing(), RunnableLambda(FakeLLM()))
 
 
 def make_client(agent: NaiveAgent, advanced_agent: AdvancedAgent | None = None) -> TestClient:
@@ -78,19 +73,18 @@ def make_client(agent: NaiveAgent, advanced_agent: AdvancedAgent | None = None) 
 
 
 def make_advanced_agent() -> AdvancedAgent:
-    """Advanced agent over a collection holding one stored chunk, with fake reranker."""
+    """Advanced agent over a collection holding one stored chunk, with fake compressor."""
     client = QdrantClient(":memory:")
     chunk_store = ChunkStore(client, FakeEmbeddings())
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     chunk_store.store([chunk])
     store = chunk_store.vector_store
-    return AdvancedAgent(
-        store.as_retriever(search_kwargs={"k": 1}),
+    hybrid = build_advanced_retriever(
+        store,
         build_lexical_index(store, 5),
-        lambda query, documents: list(documents),
-        RunnableLambda(FakeLLM()),
-        top_k=5,
+        FirstNCompressor(top_n=5),
     )
+    return AdvancedAgent(hybrid, RunnableLambda(FakeLLM()))
 
 
 def test_ask_advanced_mode_answers_with_matches():

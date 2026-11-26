@@ -6,15 +6,16 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
+from langchain_classic.retrievers.document_compressors import CrossEncoderReranker
 from langchain_core.retrievers import BaseRetriever
 from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
+from sentence_transformers import CrossEncoder
 
 from src.agents.advanced.agent import AdvancedAgent
-from src.agents.advanced.lexical import LexicalIndex
-from src.agents.advanced.rerank import CrossEncoderReranker
 from src.agents.factory import (
+    build_advanced_retriever,
     build_lexical_index,
     build_llm,
     build_retriever,
@@ -95,35 +96,45 @@ def get_naive_agent(
 @lru_cache
 def get_lexical_index(
     store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
-) -> LexicalIndex:
+) -> BaseRetriever:
     """FastAPI dependency: the BM25 index over every stored chunk."""
-    return build_lexical_index(store)
+    return build_lexical_index(store, get_settings().agent.candidates)
 
 
 @lru_cache
-def get_reranker() -> CrossEncoderReranker:
-    """FastAPI dependency: the cross-encoder reranker (model loads on first use)."""
-    return CrossEncoderReranker(get_settings().agent.rerank_model)
+def get_rerank_compressor() -> CrossEncoderReranker:
+    """FastAPI dependency: the cross-encoder reranking compressor.
+
+    The CrossEncoder is built here with the CPU device, keeping it from
+    contending with the LLM server for GPU memory; the model loads on first
+    use inside the sentence-transformers library.
+    """
+    agent = get_settings().agent
+    return CrossEncoderReranker(
+        model=CrossEncoder(agent.rerank_model, device="cpu"),
+        top_n=agent.top_k,
+    )
 
 
 def get_advanced_agent(
-    retriever: Annotated[BaseRetriever, Depends(get_retriever)],
-    lexical_index: Annotated[LexicalIndex, Depends(get_lexical_index)],
-    reranker: Annotated[CrossEncoderReranker, Depends(get_reranker)],
+    store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
+    lexical_index: Annotated[BaseRetriever, Depends(get_lexical_index)],
+    compressor: Annotated[CrossEncoderReranker, Depends(get_rerank_compressor)],
     llm: Annotated[ChatOpenAI, Depends(get_llm)],
 ) -> AdvancedAgent:
     """FastAPI dependency: the Advanced agent, assembled by the dependency system.
 
-    Tests replace it through ``app.dependency_overrides[get_advanced_agent]``.
+    Fusion (Ensemble) and rerank (Compression) live inside the assembled
+    retriever; tests replace it through
+    ``app.dependency_overrides[get_advanced_agent]``.
     """
-    top_k = get_settings().agent.top_k
-    return AdvancedAgent(
-        retriever,
+    hybrid = build_advanced_retriever(
+        store,
         lexical_index,
-        reranker,
-        llm,
-        top_k=top_k,
+        compressor,
+        candidates=get_settings().agent.candidates,
     )
+    return AdvancedAgent(hybrid, llm)
 
 
 NaiveAgentDep = Annotated[NaiveAgent, Depends(get_naive_agent)]

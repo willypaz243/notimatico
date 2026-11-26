@@ -1,7 +1,9 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
+from langchain_classic.retrievers import ContextualCompressionRetriever, EnsembleRetriever
 from langchain_community.retrievers.bm25 import BM25Retriever
 from langchain_core.documents import Document
+from langchain_core.documents.compressor import BaseDocumentCompressor
 from langchain_core.embeddings import Embeddings
 from langchain_core.retrievers import BaseRetriever
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -50,6 +52,27 @@ def build_vector_store() -> QdrantVectorStore:
         qdrant.collection,
         embedding=build_embeddings(),
     )
+
+
+def build_advanced_retriever(
+    store: QdrantVectorStore,
+    lexical_retriever: BaseRetriever,
+    compressor: BaseDocumentCompressor,
+    candidates: int = 20,
+) -> BaseRetriever:
+    """Assemble the Advanced mode retrieval pipeline as one LangChain retriever.
+
+    Each query goes to the vector side (top ``candidates``) and the lexical
+    side; ``EnsembleRetriever`` fuses both lists by weighted reciprocal rank
+    (chunks hit by both sides collapse by content and rise), and the
+    compressor reranks the fused candidates down to its ``top_n``.
+    """
+    vector_retriever = store.as_retriever(search_kwargs={"k": candidates})
+    fused = EnsembleRetriever(
+        retrievers=[vector_retriever, lexical_retriever],
+        weights=[0.5, 0.5],
+    )
+    return ContextualCompressionRetriever(base_compressor=compressor, base_retriever=fused)
 
 
 def build_lexical_index(store: QdrantVectorStore, k: int) -> BaseRetriever:
