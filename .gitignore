@@ -15,3 +15,5 @@ wheels/
 
 # Local environment (API keys)
 .env
+# Generated artifacts (BM25 lexical index cache)
+data/*.pkl

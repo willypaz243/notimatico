@@ -7,11 +7,11 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
 from langchain_classic.retrievers.document_compressors import CrossEncoderReranker
+from langchain_community.cross_encoders.huggingface import HuggingFaceCrossEncoder
 from langchain_core.retrievers import BaseRetriever
 from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
-from sentence_transformers import CrossEncoder
 
 from src.agents.advanced.agent import AdvancedAgent
 from src.agents.factory import (
@@ -113,13 +113,16 @@ def get_lexical_index(
 def get_rerank_compressor() -> CrossEncoderReranker:
     """FastAPI dependency: the cross-encoder reranking compressor.
 
-    The CrossEncoder is built here with the CPU device, keeping it from
-    contending with the LLM server for GPU memory; the model loads on first
-    use inside the sentence-transformers library.
+    The HuggingFaceCrossEncoder wrapper loads the model with the CPU device
+    on first use, keeping it from contending with the LLM server for GPU
+    memory.
     """
     agent = get_settings().agent
     return CrossEncoderReranker(
-        model=CrossEncoder(agent.rerank_model, device="cpu"),
+        model=HuggingFaceCrossEncoder(
+            model_name=agent.rerank_model,
+            model_kwargs={"device": "cpu"},
+        ),
         top_n=agent.top_k,
     )
 
