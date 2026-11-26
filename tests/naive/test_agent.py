@@ -98,6 +98,21 @@ def test_answers_with_source():
     assert "español" in prompt
 
 
+def test_answer_includes_the_retrieved_chunk():
+    """Given one stored chunk, the answer carries the chunk text.
+
+    Given a collection holding one chunk, when the agent answers a
+    question, then the answer includes the exact text of the chunk it
+    was grounded on.
+    """
+    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    embeddings, llm = FakeEmbeddings(), FakeLLM()
+
+    result = make_agent(embeddings, llm).answer("¿Es cierto?")
+
+    assert result.chunk == chunk.text
+
+
 def test_no_match_when_collection_is_empty():
     """Given an empty collection, the agent says it found nothing.
 
@@ -112,6 +127,19 @@ def test_no_match_when_collection_is_empty():
     assert result.answer == NO_MATCH_ANSWER
     assert result.source is None
     assert llm.prompts == []
+
+
+def test_answer_has_no_chunk_when_nothing_found():
+    """Given an empty collection, the answer has no chunk.
+
+    Given a collection with no chunks, when the agent answers, then the
+    answer carries no chunk text.
+    """
+    embeddings, llm = FakeEmbeddings(), FakeLLM()
+
+    result = empty_agent(embeddings, llm).answer("algo")
+
+    assert result.chunk is None
 
 
 def test_construction_is_a_singleton():

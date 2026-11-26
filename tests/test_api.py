@@ -103,6 +103,40 @@ def test_ask_returns_null_source_when_nothing_found():
     assert "No encontré" in data["answer"]
 
 
+def test_ask_returns_chunk_with_source():
+    """Given a matching question, /ask returns the chunk text.
+
+    Given the Naive endpoint, when I POST a question that matches a stored
+    chunk, then the response includes the exact chunk text alongside the
+    answer and the source.
+    """
+    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    make_agent()
+    client = TestClient(create_app())
+
+    response = client.post("/ask", json={"question": "¿Es cierto?"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["chunk"] == chunk.text
+
+
+def test_ask_returns_null_chunk_when_nothing_found():
+    """Given no relevant chunk, /ask returns a null chunk.
+
+    Given a question with no match, when I POST it, then the response
+    includes a null chunk.
+    """
+    empty_agent()
+    client = TestClient(create_app())
+
+    response = client.post("/ask", json={"question": "algo"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["chunk"] is None
+
+
 def test_serves_demo_page():
     """Given the root route, it serves the demo page."""
     make_agent()

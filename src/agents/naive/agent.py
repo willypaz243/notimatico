@@ -13,8 +13,8 @@ from pydantic import BaseModel
 
 # Spanish message shown when there is no chunk to ground the answer on.
 NO_MATCH_ANSWER = "No encontré ninguna verificación relevante para tu pregunta."
-DEFAULT_BASE_URL = "http://localhost:9931/v1"
-DEFAULT_MODEL = "swift-1.5-qwen3.8-27b"
+DEFAULT_BASE_URL = "http://localhost:8080/v1"
+DEFAULT_MODEL = "swift-1.5-iq3_xxs"
 TOP_K = 1
 
 # RAG prompt: the LLM must answer only from the retrieved context.
@@ -68,10 +68,13 @@ class Answer:
     Attributes:
         answer: The generated answer text.
         source: The citation of the source, or None when nothing was found.
+        chunk: The text of the chunk the answer was grounded on, or None
+            when nothing was found.
     """
 
     answer: str
     source: Source | None
+    chunk: str | None = None
 
 
 class NaiveAgent:
@@ -141,4 +144,8 @@ class NaiveAgent:
         if not docs:
             return Answer(answer=NO_MATCH_ANSWER, source=None)
         text = self._answer_chain.invoke(question)
-        return Answer(answer=text, source=Source.from_metadata(docs[0].metadata))
+        return Answer(
+            answer=text,
+            source=Source.from_metadata(docs[0].metadata),
+            chunk=docs[0].page_content,
+        )

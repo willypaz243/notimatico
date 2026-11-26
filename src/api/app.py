@@ -29,6 +29,7 @@ class AskResponse(BaseModel):
 
     answer: str
     source: Source | None
+    chunk: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -65,7 +66,7 @@ def create_app() -> FastAPI:
     @app.post("/ask", response_model=AskResponse)
     def ask(request: AskRequest, rag_agent: NaiveAgentDep) -> AskResponse:
         result = rag_agent.answer(request.question)
-        return AskResponse(answer=result.answer, source=result.source)
+        return AskResponse(answer=result.answer, source=result.source, chunk=result.chunk)
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
