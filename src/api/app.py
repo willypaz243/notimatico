@@ -10,7 +10,8 @@ from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
 from qdrant_client import QdrantClient
 
-from src.agents.naive.agent import NaiveAgent, Source
+from src.agents.naive.agent import NaiveAgent
+from src.agents.shared import Source
 from src.config import get_settings
 
 STATIC_DIR = Path(__file__).parent / "static"
