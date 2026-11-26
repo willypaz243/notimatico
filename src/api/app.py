@@ -53,10 +53,14 @@ def get_vector_store() -> QdrantVectorStore:
     return build_vector_store()
 
 
+@lru_cache
 def get_retriever(
     store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
 ) -> BaseRetriever:
-    """FastAPI dependency: the top-k retriever over the vector store."""
+    """FastAPI dependency: the top-k retriever over the vector store.
+
+    Cached with ``lru_cache`` so the settings are read once, not per request.
+    """
     return build_retriever(store)
 
 

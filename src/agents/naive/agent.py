@@ -40,11 +40,8 @@ class RetrievedDocuments(BaseCallbackHandler):
 class NaiveAgent:
     """Answers a question from the most relevant chunks (retrieve → generate).
 
-    The retriever and the LLM are injected, already built.
-
-    Attributes:
-        retriever: Retriever over the verification chunks.
-        llm: Chat model used to generate the answer.
+    The retriever and the LLM are injected, already built, and composed
+    into a context chain (retrieval + prompt) and a response chain (LLM).
     """
 
     def __init__(self, retriever: BaseRetriever, llm: Runnable) -> None:
@@ -64,7 +61,7 @@ class NaiveAgent:
         return self.__response_chain
 
     def answer(self, question: str) -> Answer:
-        """Return the answer to the question with its source.
+        """Return the answer to the question with every retrieved chunk.
 
         The context chain retrieves the top-k chunks and formats the
         prompt; a callback captures the retrieved documents, so the
