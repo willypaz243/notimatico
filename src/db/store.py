@@ -9,8 +9,20 @@ from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
-from src.config import get_settings
+from src.config import QdrantConfig, get_settings
 from src.db.article import Chunk
+
+
+def build_embeddings(qdrant: QdrantConfig) -> HuggingFaceEmbeddings:
+    """Create the configured embedder.
+
+    The CPU device keeps the embedder from contending with the LLM server
+    for GPU memory.
+    """
+    return HuggingFaceEmbeddings(
+        model_name=qdrant.embedding_model,
+        model_kwargs={"device": qdrant.embedding_device},
+    )
 
 
 class ChunkStore:
@@ -52,12 +64,7 @@ class ChunkStore:
         return self.client.count(self._settings.qdrant.collection).count
 
     def _default_embeddings(self) -> Embeddings:
-        # CPU so the embedder does not contend with the LLM server for GPU memory.
-        qdrant = self._settings.qdrant
-        return HuggingFaceEmbeddings(
-            model_name=qdrant.embedding_model,
-            model_kwargs={"device": qdrant.embedding_device},
-        )
+        return build_embeddings(self._settings.qdrant)
 
     def _ensure_collection(self) -> None:
         """Create the collection when it does not exist yet."""

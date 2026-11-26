@@ -9,6 +9,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
 
+from src.agents.factory import build_retriever
 from src.agents.naive.agent import NaiveAgent
 from src.api.app import create_app
 from src.db.article import Verification
@@ -55,12 +56,13 @@ def make_agent() -> NaiveAgent:
     chunk_store = ChunkStore(client, FakeEmbeddings())
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     chunk_store.store([chunk])
-    return NaiveAgent(chunk_store.vector_store, RunnableLambda(FakeLLM()))
+    return NaiveAgent(build_retriever(chunk_store.vector_store), RunnableLambda(FakeLLM()))
 
 
 def empty_agent() -> NaiveAgent:
     client = QdrantClient(":memory:")
-    return NaiveAgent(ChunkStore(client, FakeEmbeddings()).vector_store, RunnableLambda(FakeLLM()))
+    store = ChunkStore(client, FakeEmbeddings()).vector_store
+    return NaiveAgent(build_retriever(store), RunnableLambda(FakeLLM()))
 
 
 def test_ask_returns_answer_with_source():

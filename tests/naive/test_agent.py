@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
 
+from src.agents.factory import build_retriever
 from src.agents.naive.agent import NO_MATCH_ANSWER, NaiveAgent
 from src.db.article import Verification
 from src.db.store import ChunkStore
@@ -62,13 +63,14 @@ def make_agent(embeddings: FakeEmbeddings, llm: FakeLLM) -> NaiveAgent:
     chunk_store = ChunkStore(client, embeddings)
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     chunk_store.store([chunk])
-    return NaiveAgent(chunk_store.vector_store, RunnableLambda(llm))
+    return NaiveAgent(build_retriever(chunk_store.vector_store), RunnableLambda(llm))
 
 
 def empty_agent(embeddings: FakeEmbeddings, llm: FakeLLM) -> NaiveAgent:
     """Agent over a collection with no chunks."""
     client = QdrantClient(":memory:")
-    return NaiveAgent(ChunkStore(client, embeddings).vector_store, RunnableLambda(llm))
+    store = ChunkStore(client, embeddings).vector_store
+    return NaiveAgent(build_retriever(store), RunnableLambda(llm))
 
 
 def test_answers_with_source():

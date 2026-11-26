@@ -5,14 +5,11 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
-from qdrant_client import QdrantClient
 
+from src.agents.factory import build_llm, build_retriever, build_vector_store
 from src.agents.naive.agent import NaiveAgent
 from src.agents.shared import Source
-from src.config import get_settings
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -42,14 +39,7 @@ def get_naive_agent() -> NaiveAgent:
     agent = NaiveAgent.shared()
     if agent is not None:
         return agent
-    qdrant = get_settings().qdrant
-    client = QdrantClient(qdrant.url)
-    embeddings = HuggingFaceEmbeddings(
-        model_name=qdrant.embedding_model,
-        model_kwargs={"device": qdrant.embedding_device},
-    )
-    vectorstore = QdrantVectorStore(client, qdrant.collection, embedding=embeddings)
-    return NaiveAgent(vectorstore)
+    return NaiveAgent(build_retriever(build_vector_store()), build_llm())
 
 
 NaiveAgentDep = Annotated[NaiveAgent, Depends(get_naive_agent)]

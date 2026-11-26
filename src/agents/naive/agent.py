@@ -2,12 +2,10 @@
 
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import PromptTemplate
+from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable, RunnablePassthrough
-from langchain_openai import ChatOpenAI
-from langchain_qdrant import QdrantVectorStore
 
 from src.agents.shared import Answer, Source, format_docs
-from src.config import get_settings
 
 # Spanish message shown when there is no chunk to ground the answer on.
 NO_MATCH_ANSWER = "No encontré ninguna verificación relevante para tu pregunta."
@@ -29,8 +27,8 @@ class NaiveAgent:
     """Answers a question from the most relevant chunks (retrieve → generate).
 
     The class behaves as a singleton: the first construction defines the
-    agent that later constructions return, so the LLM and the retriever
-    are built once per process.
+    agent that later constructions return, so the retriever and the LLM
+    are used once per process. Both are injected, already built.
 
     Attributes:
         store: Vector store holding the verification chunks.
@@ -40,18 +38,16 @@ class NaiveAgent:
     _instance: "NaiveAgent | None" = None
     _is_ready = False
 
-    def __new__(cls, store: QdrantVectorStore, llm: Runnable | None = None) -> "NaiveAgent":
+    def __new__(cls, retriever: BaseRetriever, llm: Runnable) -> "NaiveAgent":
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
 
-    def __init__(self, store: QdrantVectorStore, llm: Runnable | None = None) -> None:
+    def __init__(self, retriever: BaseRetriever, llm: Runnable) -> None:
         if self._is_ready:
             return
-        self._retriever = store.as_retriever(
-            search_kwargs={"k": get_settings().agent.top_k},
-        )
-        self._llm: Runnable = llm if llm is not None else self._default_llm()
+        self._retriever = retriever
+        self._llm = llm
         self._answer_chain = (
             {"context": self._retriever | format_docs, "query": RunnablePassthrough()}
             | PROMPT
@@ -69,16 +65,6 @@ class NaiveAgent:
     def reset(cls) -> None:
         """Drop the shared instance (used by tests to isolate runs)."""
         cls._instance = None
-
-    @staticmethod
-    def _default_llm() -> ChatOpenAI:
-        llm = get_settings().llm
-        return ChatOpenAI(
-            model=llm.model,
-            base_url=llm.base_url,
-            api_key=llm.api_key.get_secret_value(),
-            temperature=0,
-        )
 
     def answer(self, question: str) -> Answer:
         """Return the answer to the question with its source.
