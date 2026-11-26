@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Cocha AI · RAG Naive</title>
+    <title>Cocha AI · RAG Naive / Avanzado</title>
     <style>
       body {
         font-family: system-ui, sans-serif;
@@ -56,6 +56,36 @@
         font-size: 0.95rem;
         color: #333;
       }
+      .modes {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+      }
+      .modes label {
+        padding: 0.4rem 0.9rem;
+        border: 1px solid #ccc;
+        border-radius: 1rem;
+        font-size: 0.9rem;
+        cursor: pointer;
+      }
+      .modes input {
+        display: none;
+      }
+      .modes input:checked + span {
+        color: #fff;
+      }
+      .modes label:has(input:checked) {
+        background: #06c;
+        border-color: #06c;
+      }
+      .pipeline {
+        margin-top: 1rem;
+        font-size: 0.85rem;
+        color: #555;
+      }
+      .pipeline strong {
+        color: #06c;
+      }
       .hidden {
         display: none;
       }
@@ -64,23 +94,43 @@
   <body>
     <h1>¿Qué verificación buscas?</h1>
     <textarea id="question" placeholder="Ej: ¿Es cierto que…?"></textarea>
+    <div class="modes">
+      <label>
+        <input type="radio" name="mode" value="naive" checked />
+        <span>Naive · vectorial</span>
+      </label>
+      <label>
+        <input type="radio" name="mode" value="advanced" />
+        <span>Avanzado · híbrido + rerank</span>
+      </label>
+    </div>
     <button id="ask">Preguntar</button>
 
     <div id="answer" class="answer hidden"></div>
+    <div id="pipeline" class="pipeline hidden"></div>
     <div id="matches"></div>
 
     <script>
       const questionEl = document.getElementById("question");
       const askBtn = document.getElementById("ask");
       const answerEl = document.getElementById("answer");
+      const pipelineEl = document.getElementById("pipeline");
       const matchesEl = document.getElementById("matches");
 
-      function renderMatch(match, rank) {
+      const PIPELINE_BY_MODE = {
+        naive: (total) =>
+          `<strong>Naive:</strong> ${total} fragmento${total === 1 ? "" : "s"} por similitud semántica (embeddings) sobre Qdrant, en el orden del buscador vectorial.`,
+        advanced: (total) =>
+          `<strong>Avanzado:</strong> candidatos por similitud semántica <em>y</em> coincidencia léxica (BM25), fusionados sin duplicados y <strong>reordenados por reranking cross-encoder</strong>; estos ${total} fragmento${total === 1 ? "" : "s"} son el top rerankeado.`,
+      };
+
+      function renderMatch(match, rank, mode) {
         const card = document.createElement("div");
         card.className = "chunk";
         const label = document.createElement("span");
         label.className = "chunk-label";
-        label.textContent = `Fragmento relevante ${rank + 1} de ${matchesEl.dataset.total}`;
+        const suffix = mode === "advanced" ? " · ordenado por reranker" : " · orden vectorial";
+        label.textContent = `Fragmento relevante ${rank + 1} de ${matchesEl.dataset.total}${suffix}`;
         const text = document.createElement("div");
         text.className = "chunk-text";
         text.textContent = match.chunk;
@@ -99,18 +149,22 @@
       askBtn.addEventListener("click", async () => {
         const question = questionEl.value.trim();
         if (!question) return;
+        const mode = document.querySelector('input[name="mode"]:checked').value;
         answerEl.textContent = "Pensando…";
         matchesEl.replaceChildren();
         answerEl.classList.remove("hidden");
+        pipelineEl.classList.add("hidden");
         const res = await fetch("/ask", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question, mode: "naive" }),
+          body: JSON.stringify({ question, mode }),
         });
         const data = await res.json();
         answerEl.textContent = data.answer;
+        pipelineEl.innerHTML = PIPELINE_BY_MODE[data.mode](data.matches.length);
+        pipelineEl.classList.remove("hidden");
         matchesEl.dataset.total = String(data.matches.length);
-        data.matches.forEach((match, rank) => matchesEl.append(renderMatch(match, rank)));
+        data.matches.forEach((match, rank) => matchesEl.append(renderMatch(match, rank, data.mode)));
       });
     </script>
   </body>

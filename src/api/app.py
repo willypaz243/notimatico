@@ -42,9 +42,10 @@ class MatchResponse(BaseModel):
 
 
 class AskResponse(BaseModel):
-    """Response of the /ask endpoint."""
+    """Response of the /ask endpoint, echoing the mode that answered."""
 
     answer: str
+    mode: Literal["naive", "advanced"]
     matches: list[MatchResponse]
 
 
@@ -146,7 +147,7 @@ def create_app() -> FastAPI:
         agent = naive_agent if request.mode == "naive" else advanced_agent
         result = agent.answer(request.question)
         matches = [MatchResponse(source=m.source, chunk=m.chunk) for m in result.matches]
-        return AskResponse(answer=result.answer, matches=matches)
+        return AskResponse(answer=result.answer, mode=request.mode, matches=matches)
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

@@ -109,6 +109,7 @@ def test_ask_advanced_mode_answers_with_matches():
     assert response.status_code == 200
     data = response.json()
     assert data["answer"] == "Es falso segun la fuente."
+    assert data["mode"] == "advanced"
     assert data["matches"][0]["chunk"] == chunk.text
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
@@ -163,6 +164,7 @@ def test_ask_naive_mode_answers_with_matches():
     assert response.status_code == 200
     data = response.json()
     assert data["answer"] == "Es falso segun la fuente."
+    assert data["mode"] == "naive"
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
         "verdict": "Falso",
