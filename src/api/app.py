@@ -24,12 +24,18 @@ class AskRequest(BaseModel):
     question: str
 
 
+class MatchResponse(BaseModel):
+    """One retrieved chunk with its citation, in the /ask response."""
+
+    source: Source
+    chunk: str
+
+
 class AskResponse(BaseModel):
     """Response of the /ask endpoint."""
 
     answer: str
-    source: Source | None
-    chunk: str | None = None
+    matches: list[MatchResponse]
 
 
 class HealthResponse(BaseModel):
@@ -85,7 +91,8 @@ def create_app() -> FastAPI:
     @app.post("/ask", response_model=AskResponse)
     def ask(request: AskRequest, rag_agent: NaiveAgentDep) -> AskResponse:
         result = rag_agent.answer(request.question)
-        return AskResponse(answer=result.answer, source=result.source, chunk=result.chunk)
+        matches = [MatchResponse(source=m.source, chunk=m.chunk) for m in result.matches]
+        return AskResponse(answer=result.answer, matches=matches)
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

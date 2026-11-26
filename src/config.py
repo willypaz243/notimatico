@@ -46,7 +46,7 @@ class ScraperConfig(BaseModel):
 class AgentConfig(BaseModel):
     """Retrieval behaviour of the Naive agent."""
 
-    top_k: int = 1
+    top_k: int = 5
 
 
 class Settings(BaseSettings):

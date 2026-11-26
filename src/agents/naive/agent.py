@@ -9,7 +9,7 @@ from langchain_core.prompts import PromptTemplate
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable, RunnablePassthrough
 
-from src.agents.shared import Answer, Source, format_docs
+from src.agents.shared import Answer, Match, Source, format_docs
 
 # Spanish message shown when there is no chunk to ground the answer on.
 NO_MATCH_ANSWER = "No encontré ninguna verificación relevante para tu pregunta."
@@ -77,10 +77,10 @@ class NaiveAgent:
         captured = RetrievedDocuments()
         prompt = self.context_chain.invoke(question, config={"callbacks": [captured]})
         if not captured.documents:
-            return Answer(answer=NO_MATCH_ANSWER, source=None)
+            return Answer(answer=NO_MATCH_ANSWER)
         text = self.response_chain.invoke(prompt)
-        return Answer(
-            answer=text,
-            source=Source.from_metadata(captured.documents[0].metadata),
-            chunk=captured.documents[0].page_content,
-        )
+        matches = [
+            Match(source=Source.from_metadata(doc.metadata), chunk=doc.page_content)
+            for doc in captured.documents
+        ]
+        return Answer(answer=text, matches=matches)

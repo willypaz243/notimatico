@@ -67,26 +67,40 @@
     <button id="ask">Preguntar</button>
 
     <div id="answer" class="answer hidden"></div>
-    <div id="chunk" class="chunk hidden">
-      <span class="chunk-label">Fragmento relevante de la fuente</span>
-      <div id="chunk-text" class="chunk-text"></div>
-    </div>
-    <div id="source" class="source hidden"></div>
+    <div id="matches"></div>
 
     <script>
       const questionEl = document.getElementById("question");
       const askBtn = document.getElementById("ask");
       const answerEl = document.getElementById("answer");
-      const chunkEl = document.getElementById("chunk");
-      const chunkTextEl = document.getElementById("chunk-text");
-      const sourceEl = document.getElementById("source");
+      const matchesEl = document.getElementById("matches");
+
+      function renderMatch(match, rank) {
+        const card = document.createElement("div");
+        card.className = "chunk";
+        const label = document.createElement("span");
+        label.className = "chunk-label";
+        label.textContent = `Fragmento relevante ${rank + 1} de ${matchesEl.dataset.total}`;
+        const text = document.createElement("div");
+        text.className = "chunk-text";
+        text.textContent = match.chunk;
+        const source = document.createElement("div");
+        source.className = "source";
+        source.textContent = `Fuente: ${match.source.title} · ${match.source.verdict} · ${match.source.published} — `;
+        const link = document.createElement("a");
+        link.href = match.source.url;
+        link.target = "_blank";
+        link.textContent = match.source.url;
+        source.append(link);
+        card.append(label, text, source);
+        return card;
+      }
 
       askBtn.addEventListener("click", async () => {
         const question = questionEl.value.trim();
         if (!question) return;
         answerEl.textContent = "Pensando…";
-        sourceEl.classList.add("hidden");
-        chunkEl.classList.add("hidden");
+        matchesEl.replaceChildren();
         answerEl.classList.remove("hidden");
         const res = await fetch("/ask", {
           method: "POST",
@@ -95,22 +109,8 @@
         });
         const data = await res.json();
         answerEl.textContent = data.answer;
-        if (data.chunk) {
-          chunkTextEl.textContent = data.chunk;
-          chunkEl.classList.remove("hidden");
-        }
-        if (!data.source) {
-          sourceEl.classList.add("hidden");
-          return;
-        }
-        const s = data.source;
-        sourceEl.textContent = `Fuente: ${s.title} · ${s.verdict} · ${s.published} — `;
-        const link = document.createElement("a");
-        link.href = s.url;
-        link.target = "_blank";
-        link.textContent = s.url;
-        sourceEl.append(link);
-        sourceEl.classList.remove("hidden");
+        matchesEl.dataset.total = String(data.matches.length);
+        data.matches.forEach((match, rank) => matchesEl.append(renderMatch(match, rank)));
       });
     </script>
   </body>

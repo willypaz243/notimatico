@@ -11,7 +11,7 @@ def test_defaults_are_available_without_environment(monkeypatch):
 
     assert settings.qdrant.collection == "verifications"
     assert settings.llm.model == "swift-1.5-iq3_xxs"
-    assert settings.agent.top_k == 1
+    assert settings.agent.top_k == 5
     assert settings.scraper.base_url == "https://boliviaverifica.bo"
 
 

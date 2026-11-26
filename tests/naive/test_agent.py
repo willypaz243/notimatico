@@ -78,11 +78,11 @@ def test_answers_with_source():
     result = make_agent(embeddings, llm).answer("¿Es cierto?")
 
     assert result.answer == "Es falso."
-    assert result.source is not None
-    assert result.source.title == chunk.title
-    assert result.source.verdict == chunk.verdict
-    assert result.source.published == chunk.published.isoformat()
-    assert result.source.url == chunk.url
+    assert len(result.matches) == 1
+    assert result.matches[0].source.title == chunk.title
+    assert result.matches[0].source.verdict == chunk.verdict
+    assert result.matches[0].source.published == chunk.published.isoformat()
+    assert result.matches[0].source.url == chunk.url
     # The retriever runs once inside the chain: the question is embedded once.
     assert embeddings.questions == ["¿Es cierto?"]
     prompt = llm.prompts[0]
@@ -95,22 +95,22 @@ def test_answer_includes_the_retrieved_chunk():
     """Given one stored chunk, the answer carries the chunk text.
 
     Given a collection holding one chunk, when the agent answers a
-    question, then the answer includes the exact text of the chunk it
-    was grounded on.
+    question, then the first match carries the exact text of the chunk
+    it was grounded on.
     """
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     embeddings, llm = FakeEmbeddings(), FakeLLM()
 
     result = make_agent(embeddings, llm).answer("¿Es cierto?")
 
-    assert result.chunk == chunk.text
+    assert result.matches[0].chunk == chunk.text
 
 
 def test_no_match_when_collection_is_empty():
     """Given an empty collection, the agent says it found nothing.
 
     Given a collection with no chunks, when the agent answers, then it
-    returns the "no match" message with no source and does not call
+    returns the "no match" message with no matches and does not call
     the LLM.
     """
     embeddings, llm = FakeEmbeddings(), FakeLLM()
@@ -118,18 +118,18 @@ def test_no_match_when_collection_is_empty():
     result = empty_agent(embeddings, llm).answer("algo")
 
     assert result.answer == NO_MATCH_ANSWER
-    assert result.source is None
+    assert result.matches == []
     assert llm.prompts == []
 
 
-def test_answer_has_no_chunk_when_nothing_found():
-    """Given an empty collection, the answer has no chunk.
+def test_answer_has_no_matches_when_nothing_found():
+    """Given an empty collection, the answer has no matches.
 
     Given a collection with no chunks, when the agent answers, then the
-    answer carries no chunk text.
+    answer carries no matches at all.
     """
     embeddings, llm = FakeEmbeddings(), FakeLLM()
 
     result = empty_agent(embeddings, llm).answer("algo")
 
-    assert result.chunk is None
+    assert result.matches == []

@@ -67,8 +67,8 @@ def test_ask_returns_answer_with_source():
     """Given a question, the /ask endpoint answers with its source.
 
     Given the Naive endpoint, when I POST a question, then it returns
-    the generated answer together with the source citation (title,
-    verdict, published and url).
+    the generated answer together with the matches ordered by relevance,
+    the first one citing the source (title, verdict, published and url).
     """
     client = make_client(make_agent())
 
@@ -77,7 +77,7 @@ def test_ask_returns_answer_with_source():
     assert response.status_code == 200
     data = response.json()
     assert data["answer"] == "Es falso segun la fuente."
-    assert data["source"] == {
+    assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
         "verdict": "Falso",
         "published": "2026-11-18",
@@ -85,11 +85,11 @@ def test_ask_returns_answer_with_source():
     }
 
 
-def test_ask_returns_null_source_when_nothing_found():
-    """Given no relevant chunk, /ask answers without a source.
+def test_ask_reports_no_match_answer_when_nothing_found():
+    """Given no relevant chunk, /ask answers with no matches.
 
     Given a question with no match, when I POST it, then the endpoint
-    returns the "no match" answer and a null source.
+    returns the "no match" answer and an empty match list.
     """
     client = make_client(empty_agent())
 
@@ -97,7 +97,7 @@ def test_ask_returns_null_source_when_nothing_found():
 
     assert response.status_code == 200
     data = response.json()
-    assert data["source"] is None
+    assert data["matches"] == []
     assert "No encontré" in data["answer"]
 
 
@@ -105,8 +105,8 @@ def test_ask_returns_chunk_with_source():
     """Given a matching question, /ask returns the chunk text.
 
     Given the Naive endpoint, when I POST a question that matches a stored
-    chunk, then the response includes the exact chunk text alongside the
-    answer and the source.
+    chunk, then the first match carries the exact chunk text alongside the
+    answer.
     """
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     client = make_client(make_agent())
@@ -115,22 +115,7 @@ def test_ask_returns_chunk_with_source():
 
     assert response.status_code == 200
     data = response.json()
-    assert data["chunk"] == chunk.text
-
-
-def test_ask_returns_null_chunk_when_nothing_found():
-    """Given no relevant chunk, /ask returns a null chunk.
-
-    Given a question with no match, when I POST it, then the response
-    includes a null chunk.
-    """
-    client = make_client(empty_agent())
-
-    response = client.post("/ask", json={"question": "algo"})
-
-    assert response.status_code == 200
-    data = response.json()
-    assert data["chunk"] is None
+    assert data["matches"][0]["chunk"] == chunk.text
 
 
 def test_serves_demo_page():

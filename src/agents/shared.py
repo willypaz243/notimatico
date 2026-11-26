@@ -1,6 +1,6 @@
 """Vocabulary shared by the agents: citation, answer and context formatting."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from langchain_core.documents import Document
 from pydantic import BaseModel
@@ -33,19 +33,30 @@ class Source(BaseModel):
 
 
 @dataclass
+class Match:
+    """One retrieved chunk with its citation.
+
+    Attributes:
+        source: The citation of the article the chunk comes from.
+        chunk: The text of the retrieved chunk.
+    """
+
+    source: Source
+    chunk: str
+
+
+@dataclass
 class Answer:
-    """An answer with the source it was grounded on.
+    """An answer with every retrieved chunk and its citation.
 
     Attributes:
         answer: The generated answer text.
-        source: The citation of the source, or None when nothing was found.
-        chunk: The text of the chunk the answer was grounded on, or None
-            when nothing was found.
+        matches: The retrieved chunks with their citations, ordered by
+            relevance (best match first); empty when nothing was found.
     """
 
     answer: str
-    source: Source | None
-    chunk: str | None = None
+    matches: list[Match] = field(default_factory=list)
 
 
 def format_docs(docs: list[Document]) -> str:
