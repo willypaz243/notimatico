@@ -1,4 +1,5 @@
 import pytest
+from langchain_core.embeddings import Embeddings
 from qdrant_client import QdrantClient
 
 from src.db.article import Verification
@@ -16,9 +17,19 @@ ARTICLE_HTML = """
 ARTICLE_URL = "https://boliviaverifica.bo/2026/11/18/titulo-de-prueba/"
 
 
+class FakeEmbeddings(Embeddings):
+    """Returns a fixed vector for any text without loading a model."""
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [[0.0] * 384 for _ in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return [0.0] * 384
+
+
 @pytest.fixture
 def store():
-    return ChunkStore(QdrantClient(":memory:"))
+    return ChunkStore(QdrantClient(":memory:"), FakeEmbeddings())
 
 
 @pytest.fixture

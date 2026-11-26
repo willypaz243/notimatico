@@ -1,12 +1,26 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
+from langchain_core.embeddings import Embeddings
 from langchain_core.retrievers import BaseRetriever
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
 from src.config import get_settings
-from src.db.store import build_embeddings
+
+
+def build_embeddings() -> Embeddings:
+    """Create the configured embedder.
+
+    The CPU device keeps the embedder from contending with the LLM server
+    for GPU memory.
+    """
+    qdrant = get_settings().qdrant
+    return HuggingFaceEmbeddings(
+        model_name=qdrant.embedding_model,
+        model_kwargs={"device": qdrant.embedding_device},
+    )
 
 
 def build_llm() -> ChatOpenAI:
@@ -31,5 +45,5 @@ def build_vector_store() -> QdrantVectorStore:
     return QdrantVectorStore(
         QdrantClient(qdrant.url),
         qdrant.collection,
-        embedding=build_embeddings(qdrant),
+        embedding=build_embeddings(),
     )

@@ -5,30 +5,32 @@ import sys
 import requests
 from qdrant_client import QdrantClient
 
+from src.agents.factory import build_embeddings
 from src.config import get_settings
 from src.db.store import ChunkStore
 from src.scripts.lib.scraper import Scraper
 
 
-def run(page_count: int, client: QdrantClient, session: requests.Session | None = None) -> None:
+def run(page_count: int, store: ChunkStore, session: requests.Session | None = None) -> None:
     """Collect verifications, store their chunks and print a summary.
 
     Args:
         page_count: Maximum number of listing pages to scan.
-        client: Qdrant client that holds the stored chunks.
+        store: Chunk store that receives the scraped chunks.
         session: HTTP session; a browser-like one is created when omitted.
     """
     scraper = Scraper(session)
     verifications = scraper.scrape(page_count)
     chunks = [chunk for verification in verifications for chunk in verification.chunks()]
-    stored = ChunkStore(client).store(chunks)
+    stored = store.store(chunks)
     print(f"Recolectadas: {len(verifications)} verificaciones · Almacenados: {stored} chunks")
 
 
 def main() -> None:
-    """Entry point: scrape and store against the configured Qdrant."""
+    """Entry point: assemble the dependencies and scrape against the configured Qdrant."""
     page_count = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-    run(page_count, QdrantClient(get_settings().qdrant.url))
+    store = ChunkStore(QdrantClient(get_settings().qdrant.url), build_embeddings())
+    run(page_count, store)
 
 
 if __name__ == "__main__":

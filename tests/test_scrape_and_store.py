@@ -2,8 +2,10 @@ import io
 from contextlib import redirect_stdout
 
 import pytest
+from langchain_core.embeddings import Embeddings
 from qdrant_client import QdrantClient
 
+from src.db.store import ChunkStore
 from src.scripts import scrape_and_store
 
 ARTICLE_A = """
@@ -71,6 +73,16 @@ def client():
     return QdrantClient(":memory:")
 
 
+class FakeEmbeddings(Embeddings):
+    """Returns a fixed vector for any text without loading a model."""
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [[0.0] * 384 for _ in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return [0.0] * 384
+
+
 def test_run_collect_store_prints_summary(session, client):
     """Running collect and store over a two-article corpus prints the summary.
 
@@ -79,9 +91,10 @@ def test_run_collect_store_prints_summary(session, client):
     reporting 2 verifications and 4 chunks.
     """
     buffer = io.StringIO()
+    store = ChunkStore(client, FakeEmbeddings())
 
     with redirect_stdout(buffer):
-        scrape_and_store.run(page_count=2, client=client, session=session)
+        scrape_and_store.run(page_count=2, store=store, session=session)
 
     output = buffer.getvalue()
     assert "2 verificaciones" in output
