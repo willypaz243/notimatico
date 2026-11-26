@@ -47,7 +47,7 @@ class AgentConfig(BaseModel):
     """Retrieval behaviour shared by the agent modes."""
 
     top_k: int = 5
-    rerank_model: str = "cross-encoder/ms-marco-mMiniLMv2-L12-H384-v1"
+    rerank_model: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 
 
 class Settings(BaseSettings):
