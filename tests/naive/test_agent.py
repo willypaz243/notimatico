@@ -2,7 +2,6 @@
 
 from typing import Any
 
-import pytest
 from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
@@ -47,14 +46,6 @@ class FakeLLM:
     def __call__(self, prompt: Any) -> AIMessage:
         self.prompts.append(str(prompt))
         return AIMessage(content="Es falso.")
-
-
-@pytest.fixture(autouse=True)
-def reset_agent():
-    """Drop the shared agent so each test builds its own."""
-    NaiveAgent.reset()
-    yield
-    NaiveAgent.reset()
 
 
 def make_agent(embeddings: FakeEmbeddings, llm: FakeLLM) -> NaiveAgent:
@@ -142,16 +133,3 @@ def test_answer_has_no_chunk_when_nothing_found():
     result = empty_agent(embeddings, llm).answer("algo")
 
     assert result.chunk is None
-
-
-def test_construction_is_a_singleton():
-    """Given a built agent, a second construction returns the same instance.
-
-    The Naive agent is a singleton so the LLM and the retriever are built
-    once per process: further constructions must return the first instance.
-    """
-    first = make_agent(FakeEmbeddings(), FakeLLM())
-
-    second = empty_agent(FakeEmbeddings(), FakeLLM())
-
-    assert first is second

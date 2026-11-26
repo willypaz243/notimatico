@@ -2,7 +2,6 @@
 
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
 from langchain_core.embeddings import Embeddings
 from langchain_core.messages import AIMessage
@@ -11,7 +10,7 @@ from qdrant_client import QdrantClient
 
 from src.agents.factory import build_retriever
 from src.agents.naive.agent import NaiveAgent
-from src.api.app import create_app
+from src.api.app import create_app, get_naive_agent
 from src.db.article import Verification
 from src.db.store import ChunkStore
 
@@ -43,14 +42,6 @@ class FakeLLM:
         return AIMessage(content="Es falso segun la fuente.")
 
 
-@pytest.fixture(autouse=True)
-def reset_agent():
-    """Drop the shared agent so each test builds its own."""
-    NaiveAgent.reset()
-    yield
-    NaiveAgent.reset()
-
-
 def make_agent() -> NaiveAgent:
     client = QdrantClient(":memory:")
     chunk_store = ChunkStore(client, FakeEmbeddings())
@@ -65,6 +56,13 @@ def empty_agent() -> NaiveAgent:
     return NaiveAgent(build_retriever(store), RunnableLambda(FakeLLM()))
 
 
+def make_client(agent: NaiveAgent) -> TestClient:
+    """App client wired to the given agent through the dependency override."""
+    app = create_app()
+    app.dependency_overrides[get_naive_agent] = lambda: agent
+    return TestClient(app)
+
+
 def test_ask_returns_answer_with_source():
     """Given a question, the /ask endpoint answers with its source.
 
@@ -72,8 +70,7 @@ def test_ask_returns_answer_with_source():
     the generated answer together with the source citation (title,
     verdict, published and url).
     """
-    make_agent()
-    client = TestClient(create_app())
+    client = make_client(make_agent())
 
     response = client.post("/ask", json={"question": "¿Es cierto?"})
 
@@ -94,8 +91,7 @@ def test_ask_returns_null_source_when_nothing_found():
     Given a question with no match, when I POST it, then the endpoint
     returns the "no match" answer and a null source.
     """
-    empty_agent()
-    client = TestClient(create_app())
+    client = make_client(empty_agent())
 
     response = client.post("/ask", json={"question": "algo"})
 
@@ -113,8 +109,7 @@ def test_ask_returns_chunk_with_source():
     answer and the source.
     """
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
-    make_agent()
-    client = TestClient(create_app())
+    client = make_client(make_agent())
 
     response = client.post("/ask", json={"question": "¿Es cierto?"})
 
@@ -129,8 +124,7 @@ def test_ask_returns_null_chunk_when_nothing_found():
     Given a question with no match, when I POST it, then the response
     includes a null chunk.
     """
-    empty_agent()
-    client = TestClient(create_app())
+    client = make_client(empty_agent())
 
     response = client.post("/ask", json={"question": "algo"})
 
@@ -141,8 +135,7 @@ def test_ask_returns_null_chunk_when_nothing_found():
 
 def test_serves_demo_page():
     """Given the root route, it serves the demo page."""
-    make_agent()
-    client = TestClient(create_app())
+    client = make_client(make_agent())
 
     response = client.get("/")
 

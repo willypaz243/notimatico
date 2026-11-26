@@ -60,7 +60,10 @@ class ChunkStore:
             )
 
         documents = [to_doc(chunk) for chunk in chunks]
-        ids = [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{chunk.url}#{index}")) for index, chunk in enumerate(chunks)]
+        ids = [
+            str(uuid.uuid5(uuid.NAMESPACE_URL, f"{chunk.url}#{index}"))
+            for index, chunk in enumerate(chunks)
+        ]
         self.vector_store.add_documents(documents, ids=ids)
         return len(chunks)
 
@@ -81,7 +84,3 @@ class ChunkStore:
             qdrant.collection,
             vectors_config=VectorParams(size=qdrant.vector_size, distance=Distance.COSINE),
         )
-
-    def ids_for(self, chunks: list[Chunk]) -> list[str]:
-        """Deterministic ids: re-storing the same article replaces its points."""
-        return [str(uuid.uuid5(uuid.NAMESPACE_URL, f"{chunk.url}#{index}")) for index, chunk in enumerate(chunks)]

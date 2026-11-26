@@ -26,26 +26,14 @@ answer: """
 class NaiveAgent:
     """Answers a question from the most relevant chunks (retrieve → generate).
 
-    The class behaves as a singleton: the first construction defines the
-    agent that later constructions return, so the retriever and the LLM
-    are used once per process. Both are injected, already built.
+    The retriever and the LLM are injected, already built.
 
     Attributes:
-        store: Vector store holding the verification chunks.
+        retriever: Retriever over the verification chunks.
         llm: Chat model used to generate the answer.
     """
 
-    _instance: "NaiveAgent | None" = None
-    _is_ready = False
-
-    def __new__(cls, retriever: BaseRetriever, llm: Runnable) -> "NaiveAgent":
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-        return cls._instance
-
     def __init__(self, retriever: BaseRetriever, llm: Runnable) -> None:
-        if self._is_ready:
-            return
         self._retriever = retriever
         self._llm = llm
         self._answer_chain = (
@@ -54,17 +42,6 @@ class NaiveAgent:
             | self._llm
             | StrOutputParser()
         )
-        self._is_ready = True
-
-    @classmethod
-    def shared(cls) -> "NaiveAgent | None":
-        """The shared instance, when one has been built."""
-        return cls._instance
-
-    @classmethod
-    def reset(cls) -> None:
-        """Drop the shared instance (used by tests to isolate runs)."""
-        cls._instance = None
 
     def answer(self, question: str) -> Answer:
         """Return the answer to the question with its source.

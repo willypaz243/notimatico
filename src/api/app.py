@@ -34,12 +34,18 @@ class HealthResponse(BaseModel):
     status: str
 
 
+_cached_agent: NaiveAgent | None = None
+
+
 def get_naive_agent() -> NaiveAgent:
-    """FastAPI dependency: the shared Naive agent, built on first request."""
-    agent = NaiveAgent.shared()
-    if agent is not None:
-        return agent
-    return NaiveAgent(build_retriever(build_vector_store()), build_llm())
+    """FastAPI dependency: the Naive agent, built lazily on first request.
+
+    Tests replace it through ``app.dependency_overrides[get_naive_agent]``.
+    """
+    global _cached_agent
+    if _cached_agent is None:
+        _cached_agent = NaiveAgent(build_retriever(build_vector_store()), build_llm())
+    return _cached_agent
 
 
 NaiveAgentDep = Annotated[NaiveAgent, Depends(get_naive_agent)]
