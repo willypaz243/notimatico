@@ -15,6 +15,7 @@ from src.agents.naive.agent import NaiveAgent
 from src.api.app import create_app, get_advanced_agent, get_naive_agent
 from src.db.article import Verification
 from src.db.store import ChunkStore
+from tests.advanced.test_agent import RetrieverThatFindsNothing
 
 ARTICLE_HTML = """
 <html><body>
@@ -61,7 +62,7 @@ def empty_agent() -> NaiveAgent:
 def unused_advanced_agent() -> AdvancedAgent:
     """Advanced agent that finds nothing, for tests that never call it."""
     return AdvancedAgent(
-        lambda query: [],
+        RetrieverThatFindsNothing(),
         LexicalIndex([]),
         lambda query, documents: list(documents),
         RunnableLambda(FakeLLM()),
@@ -85,7 +86,7 @@ def make_advanced_agent() -> AdvancedAgent:
     chunk_store.store([chunk])
     store = chunk_store.vector_store
     return AdvancedAgent(
-        lambda query: store.as_retriever(search_kwargs={"k": 1}).invoke(query),
+        store.as_retriever(search_kwargs={"k": 1}),
         build_lexical_index(store),
         lambda query, documents: list(documents),
         RunnableLambda(FakeLLM()),

@@ -2,12 +2,51 @@
 
 from typing import Any
 
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
 from langchain_core.messages import AIMessage
+from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import RunnableLambda
 
 from src.agents.advanced.agent import AdvancedAgent, fuse
 from src.agents.advanced.lexical import LexicalIndex
+
+
+class FakeRetriever(BaseRetriever):
+    """LangChain retriever returning fixed documents, recording every query."""
+
+    documents: list[Document] = []
+    queries: list[str] = []
+
+    def _get_relevant_documents(
+        self, query: str, *, run_manager: CallbackManagerForRetrieverRun
+    ) -> list[Document]:
+        self.queries.append(query)
+        return list(self.documents)
+
+
+def test_vector_side_is_a_langchain_retriever():
+    """Given a BaseRetriever vector side, the agent invokes it with the question.
+
+    Given a fake LangChain retriever holding one chunk, when the agent
+    answers, then the retriever was invoked exactly once with the question
+    and its chunk reaches the reranker as a candidate.
+    """
+    retriever = FakeRetriever(documents=[LEXICAL_CHUNK])
+    reranker = RecordingReranker()
+    agent = AdvancedAgent(
+        retriever,
+        LexicalIndex([]),
+        reranker,
+        RunnableLambda(FakeLLM()),
+        top_k=2,
+    )
+
+    agent.answer("Evo Morales protestaron")
+
+    assert retriever.queries == ["Evo Morales protestaron"]
+    assert reranker.seen[0] == [LEXICAL_CHUNK]
+
 
 LEXICAL_CHUNK = Document(
     page_content="Los maestros protestaron durante el gobierno de Evo Morales.",
@@ -29,10 +68,12 @@ OTHER_CHUNK = Document(
 )
 
 
-class VectorSearchThatFindsNothing:
+class RetrieverThatFindsNothing(BaseRetriever):
     """Vector side that returns no candidates, so only lexical can feed the agent."""
 
-    def __call__(self, query: str) -> list[Document]:
+    def _get_relevant_documents(
+        self, query: str, *, run_manager: CallbackManagerForRetrieverRun
+    ) -> list[Document]:
         return []
 
 
@@ -91,16 +132,6 @@ THIRD_CHUNK = Document(
 )
 
 
-class VectorThatFinds:
-    """Vector side returning fixed documents."""
-
-    def __init__(self, documents: list[Document]) -> None:
-        self._documents = documents
-
-    def __call__(self, query: str) -> list[Document]:
-        return list(self._documents)
-
-
 class FixedOrderReranker:
     """Reranker returning a fixed order and recording the candidates received."""
 
@@ -124,7 +155,7 @@ def test_matches_follow_reranker_order_and_top_k():
     reranker = FixedOrderReranker([THIRD_CHUNK, LEXICAL_CHUNK, OTHER_CHUNK])
     llm = FakeLLM()
     agent = AdvancedAgent(
-        VectorThatFinds([LEXICAL_CHUNK, THIRD_CHUNK]),
+        FakeRetriever(documents=[LEXICAL_CHUNK, THIRD_CHUNK]),
         LexicalIndex([THIRD_CHUNK, OTHER_CHUNK]),
         reranker,
         RunnableLambda(llm),
@@ -152,7 +183,7 @@ def test_lexical_only_candidate_reaches_the_answer():
     reranker = RecordingReranker()
     llm = FakeLLM()
     agent = AdvancedAgent(
-        VectorSearchThatFindsNothing(),
+        RetrieverThatFindsNothing(),
         LexicalIndex([LEXICAL_CHUNK, OTHER_CHUNK]),
         reranker,
         RunnableLambda(llm),

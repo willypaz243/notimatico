@@ -118,7 +118,7 @@ def get_advanced_agent(
     """
     top_k = get_settings().agent.top_k
     return AdvancedAgent(
-        lambda query: retriever.invoke(query),
+        retriever,
         lexical_index,
         reranker,
         llm,
