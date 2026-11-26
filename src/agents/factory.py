@@ -1,5 +1,8 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
+import pickle
+from pathlib import Path
+
 from langchain_classic.retrievers import ContextualCompressionRetriever, EnsembleRetriever
 from langchain_community.retrievers.bm25 import BM25Retriever
 from langchain_core.documents import Document
@@ -75,14 +78,30 @@ def build_advanced_retriever(
     return ContextualCompressionRetriever(base_compressor=compressor, base_retriever=fused)
 
 
-def build_lexical_index(store: QdrantVectorStore, k: int) -> BaseRetriever:
+def build_lexical_index(
+    store: QdrantVectorStore,
+    k: int,
+    cache_path: Path | None = None,
+) -> BaseRetriever:
     """Read every stored chunk from the collection and index it with BM25.
 
     Qdrant is the single source of truth: the lexical side sees exactly the
     chunks the vector side searches. Documents carry their Qdrant point id
     because BM25Retriever routes its scores through ``Document.id``: with
     the default ``None`` ids, every hit would collapse onto one document.
+
+    With a ``cache_path``, the built retriever is pickled there and reloaded
+    while the collection keeps the same point count; a different count means
+    the corpus changed and the index is rebuilt from the collection.
     """
+    point_count = store.client.count(store.collection_name).count
+    if cache_path is not None and cache_path.exists():
+        cached = pickle.loads(cache_path.read_bytes())
+        if cached["point_count"] == point_count:
+            retriever = cached["retriever"]
+            retriever.k = k
+            return retriever
+
     documents: list[Document] = []
     offset = None
     while True:
@@ -97,7 +116,11 @@ def build_lexical_index(store: QdrantVectorStore, k: int) -> BaseRetriever:
             break
     if not documents:
         return FindsNothingRetriever()
-    return BM25Retriever.from_documents(documents, k=k, preprocess_func=tokenize)
+    retriever = BM25Retriever.from_documents(documents, k=k, preprocess_func=tokenize)
+    if cache_path is not None:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_bytes(pickle.dumps({"point_count": point_count, "retriever": retriever}))
+    return retriever
 
 
 def document_for(point) -> Document:

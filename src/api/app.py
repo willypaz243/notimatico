@@ -97,8 +97,16 @@ def get_naive_agent(
 def get_lexical_index(
     store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
 ) -> BaseRetriever:
-    """FastAPI dependency: the BM25 index over every stored chunk."""
-    return build_lexical_index(store, get_settings().agent.candidates)
+    """FastAPI dependency: the BM25 index over every stored chunk.
+
+    The index is cached on disk (``COCHA_AGENT__LEXICAL_CACHE``) and reloaded
+    while the collection keeps its point count, so the app starts fast.
+    """
+    return build_lexical_index(
+        store,
+        get_settings().agent.candidates,
+        cache_path=Path(get_settings().agent.lexical_cache),
+    )
 
 
 @lru_cache

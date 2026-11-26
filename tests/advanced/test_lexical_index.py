@@ -1,6 +1,11 @@
 """Tests of the lexical BM25 retriever over stored verification chunks."""
 
+import uuid
+from typing import cast
+
+from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
+from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
 from src.agents.factory import build_lexical_index
@@ -99,3 +104,91 @@ def test_lexical_retriever_on_empty_store_finds_nothing():
     retriever = build_lexical_index(store, k=5)
 
     assert retriever.invoke("cualquier cosa") == []
+
+
+MAESTROS_TEXT = "Los maestros protestaron durante el gobierno de Evo Morales."
+ECONOMIA_TEXT = "Una verificación sobre la economía nacional."
+PAN_TEXT = "El precio del pan subió en los mercados de La Paz."
+GAS_TEXT = "Las reservas de gas natural del gobierno fueron auditadas."
+URLS = [
+    "https://boliviaverifica.bo/a/",
+    "https://boliviaverifica.bo/b/",
+    "https://boliviaverifica.bo/c/",
+    "https://boliviaverifica.bo/d/",
+]
+
+
+class CountingClient:
+    """Qdrant client proxy that counts points but refuses to scroll."""
+
+    def __init__(self, inner) -> None:
+        self._inner = inner
+
+    def count(self, collection_name: str):
+        return self._inner.count(collection_name)
+
+    def scroll(self, *args, **kwargs):
+        raise AssertionError("a fresh cache must be reloaded without scrolling")
+
+
+class StoreWithoutScroll:
+    """Store duck type: fresh point counts, exploding scroll."""
+
+    def __init__(self, inner) -> None:
+        self.client = CountingClient(inner.client)
+        self.collection_name = inner.collection_name
+
+
+def test_lexical_index_is_cached_on_disk_and_reloaded(tmp_path):
+    """Given a built index, a second build reads it from disk, not Qdrant.
+
+    Given a populated store and a cache path, the first build writes the
+    pickle there and answers; a second build over a store that refuses to
+    scroll loads the cache and answers with the same chunks.
+    """
+    store = make_store([MAESTROS_TEXT, ECONOMIA_TEXT, PAN_TEXT], URLS[:3]).vector_store
+    cache_path = tmp_path / "bm25.pkl"
+
+    first = build_lexical_index(store, k=2, cache_path=cache_path)
+    expected = [document.page_content for document in first.invoke("GOBIERNO DE EVO MORALES")]
+
+    assert cache_path.exists()
+
+    second = build_lexical_index(
+        cast(QdrantVectorStore, StoreWithoutScroll(store)), k=2, cache_path=cache_path
+    )
+
+    assert [
+        document.page_content for document in second.invoke("GOBIERNO DE EVO MORALES")
+    ] == expected
+
+
+def test_lexical_cache_is_rebuilt_when_the_collection_grew(tmp_path):
+    """Given new chunks stored after the cache was written, the cache is stale.
+
+    Given a cache built over three chunks, when a fourth chunk is stored and
+    the index is built again with the same cache path, then the answer to the
+    new chunk's terms includes it: the stale cache was rebuilt, not reused.
+    """
+    store = make_store([MAESTROS_TEXT, ECONOMIA_TEXT, PAN_TEXT], URLS[:3]).vector_store
+    cache_path = tmp_path / "bm25.pkl"
+    build_lexical_index(store, k=2, cache_path=cache_path)
+
+    store.add_documents(
+        [
+            Document(
+                page_content=GAS_TEXT,
+                metadata={
+                    "title": "Gas",
+                    "verdict": "Falso",
+                    "published": "2026-11-15",
+                    "url": URLS[3],
+                },
+            )
+        ],
+        ids=[str(uuid.uuid5(uuid.NAMESPACE_URL, "gas-chunk-1"))],
+    )
+
+    results = build_lexical_index(store, k=2, cache_path=cache_path).invoke("RESERVAS GAS")
+
+    assert GAS_TEXT in [document.page_content for document in results]
