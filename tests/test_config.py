@@ -1,0 +1,28 @@
+"""Settings centralize all runtime configuration in one object."""
+
+from src.config import get_settings
+
+
+def test_defaults_are_available_without_environment(monkeypatch):
+    monkeypatch.delenv("COCHA_QDRANT__URL", raising=False)
+    monkeypatch.delenv("COCHA_LLM__MODEL", raising=False)
+
+    settings = get_settings()
+
+    assert settings.qdrant.collection == "verifications"
+    assert settings.llm.model == "swift-1.5-iq3_xxs"
+    assert settings.agent.top_k == 1
+    assert settings.scraper.base_url == "https://boliviaverifica.bo"
+
+
+def test_nested_environment_variable_overrides_default(monkeypatch):
+    monkeypatch.setenv("COCHA_QDRANT__URL", "http://qdrant.example:1234")
+
+    assert get_settings().qdrant.url == "http://qdrant.example:1234"
+
+
+def test_legacy_llm_api_key_variable_is_accepted(monkeypatch):
+    monkeypatch.delenv("COCHA_LLM__API_KEY", raising=False)
+    monkeypatch.setenv("LLAMACPP_API_KEY", "legacy-secret")
+
+    assert get_settings().llm.api_key.get_secret_value() == "legacy-secret"

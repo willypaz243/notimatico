@@ -1,6 +1,5 @@
 """Naive agent: retrieve the top-k chunks, then generate an answer with its source."""
 
-import os
 from dataclasses import dataclass
 
 from langchain_core.documents import Document
@@ -11,11 +10,10 @@ from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
 
+from src.config import get_settings
+
 # Spanish message shown when there is no chunk to ground the answer on.
 NO_MATCH_ANSWER = "No encontré ninguna verificación relevante para tu pregunta."
-DEFAULT_BASE_URL = "http://localhost:8080/v1"
-DEFAULT_MODEL = "swift-1.5-iq3_xxs"
-TOP_K = 1
 
 # RAG prompt: the LLM must answer only from the retrieved context.
 PROMPT = PromptTemplate.from_template(
@@ -100,7 +98,9 @@ class NaiveAgent:
     def __init__(self, store: QdrantVectorStore, llm: Runnable | None = None) -> None:
         if self._is_ready:
             return
-        self._retriever = store.as_retriever(search_kwargs={"k": TOP_K})
+        self._retriever = store.as_retriever(
+            search_kwargs={"k": get_settings().agent.top_k},
+        )
         self._llm: Runnable = llm if llm is not None else self._default_llm()
         self._answer_chain = (
             {"context": self._retriever | format_docs, "query": RunnablePassthrough()}
@@ -122,10 +122,11 @@ class NaiveAgent:
 
     @staticmethod
     def _default_llm() -> ChatOpenAI:
+        llm = get_settings().llm
         return ChatOpenAI(
-            model=DEFAULT_MODEL,
-            base_url=DEFAULT_BASE_URL,
-            api_key=os.environ.get("LLAMACPP_API_KEY", ""),
+            model=llm.model,
+            base_url=llm.base_url,
+            api_key=llm.api_key.get_secret_value(),
             temperature=0,
         )
 

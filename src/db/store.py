@@ -9,11 +9,8 @@ from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
 
+from src.config import get_settings
 from src.db.article import Chunk
-
-COLLECTION = "verifications"
-EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
-VECTOR_SIZE = 384
 
 
 class ChunkStore:
@@ -26,9 +23,12 @@ class ChunkStore:
 
     def __init__(self, client: QdrantClient, embeddings: Embeddings | None = None):
         self.client = client
+        self._settings = get_settings()
         self._ensure_collection()
         self.vector_store = QdrantVectorStore(
-            client, COLLECTION, embedding=embeddings or self._default_embeddings()
+            client,
+            self._settings.qdrant.collection,
+            embedding=embeddings or self._default_embeddings(),
         )
 
     def store(self, chunks: list[Chunk]) -> int:
@@ -49,20 +49,24 @@ class ChunkStore:
         Returns:
             The total number of points in the collection.
         """
-        return self.client.count(COLLECTION).count
+        return self.client.count(self._settings.qdrant.collection).count
 
-    @staticmethod
-    def _default_embeddings() -> Embeddings:
+    def _default_embeddings(self) -> Embeddings:
         # CPU so the embedder does not contend with the LLM server for GPU memory.
-        return HuggingFaceEmbeddings(model_name=EMBEDDING_MODEL, model_kwargs={"device": "cpu"})
+        qdrant = self._settings.qdrant
+        return HuggingFaceEmbeddings(
+            model_name=qdrant.embedding_model,
+            model_kwargs={"device": qdrant.embedding_device},
+        )
 
     def _ensure_collection(self) -> None:
         """Create the collection when it does not exist yet."""
-        if self.client.collection_exists(COLLECTION):
+        qdrant = self._settings.qdrant
+        if self.client.collection_exists(qdrant.collection):
             return
         self.client.create_collection(
-            COLLECTION,
-            vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
+            qdrant.collection,
+            vectors_config=VectorParams(size=qdrant.vector_size, distance=Distance.COSINE),
         )
 
     @staticmethod

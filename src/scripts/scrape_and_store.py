@@ -5,10 +5,9 @@ import sys
 import requests
 from qdrant_client import QdrantClient
 
+from src.config import get_settings
 from src.db.store import ChunkStore
 from src.scripts.lib.scraper import Scraper
-
-QDRANT_URL = "http://localhost:6333"
 
 
 def run(page_count: int, client: QdrantClient, session: requests.Session | None = None) -> None:
@@ -27,9 +26,9 @@ def run(page_count: int, client: QdrantClient, session: requests.Session | None 
 
 
 def main() -> None:
-    """Entry point: scrape and store against the local Qdrant."""
+    """Entry point: scrape and store against the configured Qdrant."""
     page_count = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-    run(page_count, QdrantClient(QDRANT_URL))
+    run(page_count, QdrantClient(get_settings().qdrant.url))
 
 
 if __name__ == "__main__":

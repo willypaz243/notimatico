@@ -11,11 +11,9 @@ from pydantic import BaseModel
 from qdrant_client import QdrantClient
 
 from src.agents.naive.agent import NaiveAgent, Source
-from src.db.store import COLLECTION, EMBEDDING_MODEL
+from src.config import get_settings
 
 STATIC_DIR = Path(__file__).parent / "static"
-QDRANT_URL = "http://localhost:6333"
-EMBEDDER_DEVICE = "cpu"
 
 
 class AskRequest(BaseModel):
@@ -43,12 +41,13 @@ def get_naive_agent() -> NaiveAgent:
     agent = NaiveAgent.shared()
     if agent is not None:
         return agent
-    client = QdrantClient(QDRANT_URL)
+    qdrant = get_settings().qdrant
+    client = QdrantClient(qdrant.url)
     embeddings = HuggingFaceEmbeddings(
-        model_name=EMBEDDING_MODEL,
-        model_kwargs={"device": EMBEDDER_DEVICE},
+        model_name=qdrant.embedding_model,
+        model_kwargs={"device": qdrant.embedding_device},
     )
-    vectorstore = QdrantVectorStore(client, COLLECTION, embedding=embeddings)
+    vectorstore = QdrantVectorStore(client, qdrant.collection, embedding=embeddings)
     return NaiveAgent(vectorstore)
 
 

@@ -1,0 +1,80 @@
+"""Central runtime configuration for Cocha AI, loaded from the environment."""
+
+import os
+
+from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class QdrantConfig(BaseModel):
+    """Vector store connection and collection layout."""
+
+    url: str = "http://localhost:6333"
+    collection: str = "verifications"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    embedding_device: str = "cpu"
+    vector_size: int = 384
+
+
+class LlmConfig(BaseModel):
+    """OpenAI-compatible chat model used to generate the answers."""
+
+    base_url: str = "http://localhost:8080/v1"
+    model: str = "swift-1.5-iq3_xxs"
+    api_key: SecretStr = SecretStr("")
+
+    @model_validator(mode="after")
+    def accept_legacy_api_key_variable(self) -> "LlmConfig":
+        # Nested fields only read COCHA_LLM__API_KEY; keep the old name working.
+        if not self.api_key.get_secret_value():
+            legacy = os.environ.get("LLAMACPP_API_KEY", "")
+            if legacy:
+                self.api_key = SecretStr(legacy)
+        return self
+
+
+class ScraperConfig(BaseModel):
+    """Source site of the verification articles."""
+
+    base_url: str = "https://boliviaverifica.bo"
+    user_agent: str = (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    )
+
+
+class AgentConfig(BaseModel):
+    """Retrieval behaviour of the Naive agent."""
+
+    top_k: int = 1
+
+
+class Settings(BaseSettings):
+    """All runtime configuration, overridable through environment variables.
+
+    Variables use the prefixed nested form ``COCHA_SECTION__FIELD`` (e.g.
+    ``COCHA_QDRANT__URL``), with the repository ``.env`` file as the local
+    source. The prefix keeps unrelated shell variables out of the settings.
+    """
+
+    qdrant: QdrantConfig = Field(default_factory=QdrantConfig)
+    llm: LlmConfig = Field(default_factory=LlmConfig)
+    scraper: ScraperConfig = Field(default_factory=ScraperConfig)
+    agent: AgentConfig = Field(default_factory=AgentConfig)
+
+    model_config = SettingsConfigDict(
+        env_prefix="COCHA_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_nested_delimiter="__",
+        extra="ignore",
+    )
+
+
+def get_settings() -> Settings:
+    """Build the settings from the environment.
+
+    Called at bootstrap points (app factory, CLI entry, default builders),
+    never at module import time.
+    """
+    return Settings()

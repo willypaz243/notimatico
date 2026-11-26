@@ -3,13 +3,8 @@
 import requests
 from bs4 import BeautifulSoup
 
+from src.config import get_settings
 from src.db.article import Verification
-
-BASE_URL = "https://boliviaverifica.bo"
-BROWSER_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-)
 
 
 class Scraper:
@@ -20,10 +15,11 @@ class Scraper:
         base_url: Base URL of the site.
     """
 
-    def __init__(self, session: requests.Session | None = None, base_url: str = BASE_URL):
+    def __init__(self, session: requests.Session | None = None, base_url: str | None = None):
+        scraper = get_settings().scraper
         self.session = session or requests.Session()
-        self.base_url = base_url
-        self.session.headers["User-Agent"] = BROWSER_USER_AGENT
+        self.base_url = base_url or scraper.base_url
+        self.session.headers["User-Agent"] = scraper.user_agent
 
     def scrape(self, page_count: int) -> list[Verification]:
         """Collect verifications from the listing pages.
