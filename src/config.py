@@ -44,9 +44,10 @@ class ScraperConfig(BaseModel):
 
 
 class AgentConfig(BaseModel):
-    """Retrieval behaviour of the Naive agent."""
+    """Retrieval behaviour shared by the agent modes."""
 
     top_k: int = 5
+    rerank_model: str = "cross-encoder/ms-marco-mMiniLMv2-L12-H384-v1"
 
 
 class Settings(BaseSettings):

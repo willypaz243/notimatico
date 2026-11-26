@@ -1,5 +1,6 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
+from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.retrievers import BaseRetriever
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -7,6 +8,7 @@ from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
+from src.agents.advanced.lexical import LexicalIndex
 from src.config import get_settings
 
 
@@ -47,3 +49,38 @@ def build_vector_store() -> QdrantVectorStore:
         qdrant.collection,
         embedding=build_embeddings(),
     )
+
+
+def build_lexical_index(store: QdrantVectorStore) -> LexicalIndex:
+    """Read every stored chunk from the collection and index it with BM25.
+
+    Qdrant is the single source of truth: the lexical side sees exactly the
+    chunks the vector side searches.
+    """
+    documents: list[Document] = []
+    offset = None
+    while True:
+        points, offset = store.client.scroll(
+            store.collection_name,
+            limit=256,
+            offset=offset,
+            with_payload=True,
+        )
+        documents.extend(document_for(point) for point in points)
+        if offset is None:
+            break
+    return LexicalIndex(documents)
+
+
+def document_for(point) -> Document:
+    """Rebuild a stored point's payload into a LangChain document.
+
+    QdrantVectorStore writes payloads as ``{page_content, metadata: {...}}``;
+    the internal ``_`` keys are not part of the citation.
+    """
+    payload = point.payload or {}
+    page_content = payload.get("page_content", "")
+    metadata = {
+        key: value for key, value in payload.get("metadata", {}).items() if not key.startswith("_")
+    }
+    return Document(page_content=page_content, metadata=metadata)

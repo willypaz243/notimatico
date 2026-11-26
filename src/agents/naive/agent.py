@@ -5,26 +5,10 @@ from collections.abc import Sequence
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import PromptTemplate
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable, RunnablePassthrough
 
-from src.agents.shared import Answer, Match, Source, format_docs
-
-# Spanish message shown when there is no chunk to ground the answer on.
-NO_MATCH_ANSWER = "No encontré ninguna verificación relevante para tu pregunta."
-
-# RAG prompt: the LLM must answer only from the retrieved context.
-PROMPT = PromptTemplate.from_template(
-    """Responde en español usando solo la información del contexto.
-Si el contexto no contiene la respuesta, di "No tengo información sobre eso".
-
-context: {context}
-
-question: {query}
-
-answer: """
-)
+from src.agents.shared import NO_MATCH_ANSWER, PROMPT, Answer, Match, Source, format_docs
 
 
 class RetrievedDocuments(BaseCallbackHandler):

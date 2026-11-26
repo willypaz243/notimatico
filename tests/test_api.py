@@ -8,9 +8,11 @@ from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
 
-from src.agents.factory import build_retriever
+from src.agents.advanced.agent import AdvancedAgent
+from src.agents.advanced.lexical import LexicalIndex
+from src.agents.factory import build_lexical_index, build_retriever
 from src.agents.naive.agent import NaiveAgent
-from src.api.app import create_app, get_naive_agent
+from src.api.app import create_app, get_advanced_agent, get_naive_agent
 from src.db.article import Verification
 from src.db.store import ChunkStore
 
@@ -56,23 +58,107 @@ def empty_agent() -> NaiveAgent:
     return NaiveAgent(build_retriever(store), RunnableLambda(FakeLLM()))
 
 
-def make_client(agent: NaiveAgent) -> TestClient:
-    """App client wired to the given agent through the dependency override."""
+def unused_advanced_agent() -> AdvancedAgent:
+    """Advanced agent that finds nothing, for tests that never call it."""
+    return AdvancedAgent(
+        lambda query: [],
+        LexicalIndex([]),
+        lambda query, documents: list(documents),
+        RunnableLambda(FakeLLM()),
+        top_k=1,
+    )
+
+
+def make_client(agent: NaiveAgent, advanced_agent: AdvancedAgent | None = None) -> TestClient:
+    """App client wired to the given agents through the dependency overrides."""
     app = create_app()
     app.dependency_overrides[get_naive_agent] = lambda: agent
+    app.dependency_overrides[get_advanced_agent] = lambda: advanced_agent or unused_advanced_agent()
     return TestClient(app)
 
 
-def test_ask_returns_answer_with_source():
-    """Given a question, the /ask endpoint answers with its source.
+def make_advanced_agent() -> AdvancedAgent:
+    """Advanced agent over a collection holding one stored chunk, with fake reranker."""
+    client = QdrantClient(":memory:")
+    chunk_store = ChunkStore(client, FakeEmbeddings())
+    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk_store.store([chunk])
+    store = chunk_store.vector_store
+    return AdvancedAgent(
+        lambda query: store.as_retriever(search_kwargs={"k": 1}).invoke(query),
+        build_lexical_index(store),
+        lambda query, documents: list(documents),
+        RunnableLambda(FakeLLM()),
+        top_k=5,
+    )
 
-    Given the Naive endpoint, when I POST a question, then it returns
-    the generated answer together with the matches ordered by relevance,
-    the first one citing the source (title, verdict, published and url).
+
+def test_ask_advanced_mode_answers_with_matches():
+    """Given a question in advanced mode, /ask answers with reranked matches.
+
+    Given the endpoint and an advanced agent over one stored chunk, when I
+    POST the question with mode "advanced", then it returns the generated
+    answer with the chunk as a match carrying its citation, same response
+    contract as naive.
+    """
+    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    client = make_client(make_agent(), make_advanced_agent())
+
+    response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "advanced"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["answer"] == "Es falso segun la fuente."
+    assert data["matches"][0]["chunk"] == chunk.text
+    assert data["matches"][0]["source"] == {
+        "title": "Titulo de prueba",
+        "verdict": "Falso",
+        "published": "2026-11-18",
+        "url": ARTICLE_URL,
+    }
+
+
+def test_ask_without_mode_is_rejected():
+    """Given a body without mode, /ask rejects the request.
+
+    Given the endpoint requires the mode explicitly, when I POST a
+    question with no mode field, then the response is a 422 validation
+    error naming the missing field.
     """
     client = make_client(make_agent())
 
     response = client.post("/ask", json={"question": "¿Es cierto?"})
+
+    assert response.status_code == 422
+    assert any(error["loc"] == ["body", "mode"] for error in response.json()["detail"])
+
+
+def test_ask_invalid_mode_is_rejected():
+    """Given a body with an unknown mode, /ask rejects the request.
+
+    Given the endpoint accepts only naive and advanced, when I POST a
+    question with mode "magic", then the response is a 422 validation
+    error naming the mode field.
+    """
+    client = make_client(make_agent())
+
+    response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "magic"})
+
+    assert response.status_code == 422
+    assert any(error["loc"] == ["body", "mode"] for error in response.json()["detail"])
+
+
+def test_ask_naive_mode_answers_with_matches():
+    """Given a question in naive mode, /ask answers with its matches.
+
+    Given the Naive endpoint, when I POST a question with mode "naive",
+    then it returns the generated answer together with the matches
+    ordered by relevance, the first one citing the source (title,
+    verdict, published and url).
+    """
+    client = make_client(make_agent())
+
+    response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "naive"})
 
     assert response.status_code == 200
     data = response.json()
@@ -93,7 +179,7 @@ def test_ask_reports_no_match_answer_when_nothing_found():
     """
     client = make_client(empty_agent())
 
-    response = client.post("/ask", json={"question": "algo"})
+    response = client.post("/ask", json={"question": "algo", "mode": "naive"})
 
     assert response.status_code == 200
     data = response.json()
@@ -111,7 +197,7 @@ def test_ask_returns_chunk_with_source():
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     client = make_client(make_agent())
 
-    response = client.post("/ask", json={"question": "¿Es cierto?"})
+    response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "naive"})
 
     assert response.status_code == 200
     data = response.json()

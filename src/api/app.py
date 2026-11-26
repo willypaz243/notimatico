@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
@@ -11,17 +11,27 @@ from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
 
-from src.agents.factory import build_llm, build_retriever, build_vector_store
+from src.agents.advanced.agent import AdvancedAgent
+from src.agents.advanced.lexical import LexicalIndex
+from src.agents.advanced.rerank import CrossEncoderReranker
+from src.agents.factory import (
+    build_lexical_index,
+    build_llm,
+    build_retriever,
+    build_vector_store,
+)
 from src.agents.naive.agent import NaiveAgent
 from src.agents.shared import Source
+from src.config import get_settings
 
 STATIC_DIR = Path(__file__).parent / "static"
 
 
 class AskRequest(BaseModel):
-    """Body of the /ask endpoint: the natural-language question."""
+    """Body of the /ask endpoint: the question and the explicit retrieval mode."""
 
     question: str
+    mode: Literal["naive", "advanced"]
 
 
 class MatchResponse(BaseModel):
@@ -81,7 +91,42 @@ def get_naive_agent(
     return NaiveAgent(retriever, llm)
 
 
+@lru_cache
+def get_lexical_index(
+    store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
+) -> LexicalIndex:
+    """FastAPI dependency: the BM25 index over every stored chunk."""
+    return build_lexical_index(store)
+
+
+@lru_cache
+def get_reranker() -> CrossEncoderReranker:
+    """FastAPI dependency: the cross-encoder reranker (model loads on first use)."""
+    return CrossEncoderReranker(get_settings().agent.rerank_model)
+
+
+def get_advanced_agent(
+    retriever: Annotated[BaseRetriever, Depends(get_retriever)],
+    lexical_index: Annotated[LexicalIndex, Depends(get_lexical_index)],
+    reranker: Annotated[CrossEncoderReranker, Depends(get_reranker)],
+    llm: Annotated[ChatOpenAI, Depends(get_llm)],
+) -> AdvancedAgent:
+    """FastAPI dependency: the Advanced agent, assembled by the dependency system.
+
+    Tests replace it through ``app.dependency_overrides[get_advanced_agent]``.
+    """
+    top_k = get_settings().agent.top_k
+    return AdvancedAgent(
+        lambda query: retriever.invoke(query),
+        lexical_index,
+        reranker,
+        llm,
+        top_k=top_k,
+    )
+
+
 NaiveAgentDep = Annotated[NaiveAgent, Depends(get_naive_agent)]
+AdvancedAgentDep = Annotated[AdvancedAgent, Depends(get_advanced_agent)]
 
 
 def create_app() -> FastAPI:
@@ -93,8 +138,13 @@ def create_app() -> FastAPI:
     app = FastAPI()
 
     @app.post("/ask", response_model=AskResponse)
-    def ask(request: AskRequest, rag_agent: NaiveAgentDep) -> AskResponse:
-        result = rag_agent.answer(request.question)
+    def ask(
+        request: AskRequest,
+        naive_agent: NaiveAgentDep,
+        advanced_agent: AdvancedAgentDep,
+    ) -> AskResponse:
+        agent = naive_agent if request.mode == "naive" else advanced_agent
+        result = agent.answer(request.question)
         matches = [MatchResponse(source=m.source, chunk=m.chunk) for m in result.matches]
         return AskResponse(answer=result.answer, matches=matches)
 

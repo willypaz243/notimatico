@@ -3,7 +3,23 @@
 from dataclasses import dataclass, field
 
 from langchain_core.documents import Document
+from langchain_core.prompts import PromptTemplate
 from pydantic import BaseModel
+
+# Spanish message shown when there is no chunk to ground the answer on.
+NO_MATCH_ANSWER = "No encontré ninguna verificación relevante para tu pregunta."
+
+# RAG prompt: the LLM must answer only from the retrieved context.
+PROMPT = PromptTemplate.from_template(
+    """Responde en español usando solo la información del contexto.
+Si el contexto no contiene la respuesta, di "No tengo información sobre eso".
+
+context: {context}
+
+question: {query}
+
+answer: """
+)
 
 
 class Source(BaseModel):
