@@ -1,5 +1,9 @@
 """Naive agent: retrieve the top-k chunks, then generate an answer with its source."""
 
+from collections.abc import Sequence
+
+from langchain_core.callbacks import BaseCallbackHandler
+from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import PromptTemplate
 from langchain_core.retrievers import BaseRetriever
@@ -23,6 +27,16 @@ answer: """
 )
 
 
+class RetrievedDocuments(BaseCallbackHandler):
+    """Captures the documents a retriever run returns, so they are read once."""
+
+    def __init__(self) -> None:
+        self.documents: list[Document] = []
+
+    def on_retriever_end(self, documents: Sequence[Document], **kwargs) -> None:
+        self.documents = list(documents)
+
+
 class NaiveAgent:
     """Answers a question from the most relevant chunks (retrieve → generate).
 
@@ -34,32 +48,39 @@ class NaiveAgent:
     """
 
     def __init__(self, retriever: BaseRetriever, llm: Runnable) -> None:
-        self._retriever = retriever
-        self._llm = llm
-        self._answer_chain = (
-            {"context": self._retriever | format_docs, "query": RunnablePassthrough()}
-            | PROMPT
-            | self._llm
-            | StrOutputParser()
-        )
+
+        self.__context_chain = {
+            "context": retriever | format_docs,
+            "query": RunnablePassthrough(),
+        } | PROMPT
+        self.__response_chain = llm | StrOutputParser()
+
+    @property
+    def context_chain(self):
+        return self.__context_chain
+
+    @property
+    def response_chain(self):
+        return self.__response_chain
 
     def answer(self, question: str) -> Answer:
         """Return the answer to the question with its source.
 
-        The top-k chunks are retrieved from the vector store and stuffed
-        into the prompt as context; the LLM is instructed to say it has no
-        information when the context does not answer the question. No
-        source is shown when the collection has no chunks at all.
+        The context chain retrieves the top-k chunks and formats the
+        prompt; a callback captures the retrieved documents, so the
+        retriever runs exactly once per question. The LLM only runs when
+        there are chunks to ground on.
 
         Args:
             question: The natural-language question.
         """
-        docs = self._retriever.invoke(question)
-        if not docs:
+        captured = RetrievedDocuments()
+        prompt = self.context_chain.invoke(question, config={"callbacks": [captured]})
+        if not captured.documents:
             return Answer(answer=NO_MATCH_ANSWER, source=None)
-        text = self._answer_chain.invoke(question)
+        text = self.response_chain.invoke(prompt)
         return Answer(
             answer=text,
-            source=Source.from_metadata(docs[0].metadata),
-            chunk=docs[0].page_content,
+            source=Source.from_metadata(captured.documents[0].metadata),
+            chunk=captured.documents[0].page_content,
         )

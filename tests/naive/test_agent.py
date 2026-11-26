@@ -83,8 +83,8 @@ def test_answers_with_source():
     assert result.source.verdict == chunk.verdict
     assert result.source.published == chunk.published.isoformat()
     assert result.source.url == chunk.url
-    # The question is embedded twice: once for the source, once in the chain.
-    assert embeddings.questions == ["¿Es cierto?", "¿Es cierto?"]
+    # The retriever runs once inside the chain: the question is embedded once.
+    assert embeddings.questions == ["¿Es cierto?"]
     prompt = llm.prompts[0]
     assert chunk.text in prompt
     assert "¿Es cierto?" in prompt
