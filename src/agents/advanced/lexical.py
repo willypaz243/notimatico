@@ -1,9 +1,10 @@
-"""Lexical (BM25) search over stored verification chunks."""
+"""Lexical (BM25) search building blocks for the Advanced agent."""
 
 import unicodedata
 
+from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.documents import Document
-from rank_bm25 import BM25Okapi
+from langchain_core.retrievers import BaseRetriever
 
 
 def tokenize(text: str) -> list[str]:
@@ -13,25 +14,14 @@ def tokenize(text: str) -> list[str]:
     return [word for word in plain.split() if word]
 
 
-class LexicalIndex:
-    """BM25 ranking over a fixed set of documents, built once per process.
+class FindsNothingRetriever(BaseRetriever):
+    """Retriever with no documents: the guard for an empty corpus.
 
-    An empty corpus is valid: BM25 has no statistics on empty document
-    lists, so an empty index simply returns no results.
+    BM25 has no statistics over an empty corpus, so the factory hands
+    this retriever back when the collection holds no chunks.
     """
 
-    def __init__(self, documents: list[Document]) -> None:
-        self._documents = list(documents)
-        self._bm25 = (
-            BM25Okapi([tokenize(doc.page_content) for doc in self._documents])
-            if self._documents
-            else None
-        )
-
-    def search(self, query: str, k: int) -> list[Document]:
-        """Return the k best documents for the query, best lexical match first."""
-        if self._bm25 is None:
-            return []
-        scores = self._bm25.get_scores(tokenize(query))
-        best = sorted(range(len(self._documents)), key=lambda i: scores[i], reverse=True)
-        return [self._documents[i] for i in best[:k]]
+    def _get_relevant_documents(
+        self, query: str, *, run_manager: CallbackManagerForRetrieverRun
+    ) -> list[Document]:
+        return []

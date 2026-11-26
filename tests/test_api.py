@@ -9,7 +9,6 @@ from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
 
 from src.agents.advanced.agent import AdvancedAgent
-from src.agents.advanced.lexical import LexicalIndex
 from src.agents.factory import build_lexical_index, build_retriever
 from src.agents.naive.agent import NaiveAgent
 from src.api.app import create_app, get_advanced_agent, get_naive_agent
@@ -63,7 +62,7 @@ def unused_advanced_agent() -> AdvancedAgent:
     """Advanced agent that finds nothing, for tests that never call it."""
     return AdvancedAgent(
         RetrieverThatFindsNothing(),
-        LexicalIndex([]),
+        RetrieverThatFindsNothing(),
         lambda query, documents: list(documents),
         RunnableLambda(FakeLLM()),
         top_k=1,
@@ -87,7 +86,7 @@ def make_advanced_agent() -> AdvancedAgent:
     store = chunk_store.vector_store
     return AdvancedAgent(
         store.as_retriever(search_kwargs={"k": 1}),
-        build_lexical_index(store),
+        build_lexical_index(store, 5),
         lambda query, documents: list(documents),
         RunnableLambda(FakeLLM()),
         top_k=5,

@@ -9,7 +9,6 @@ from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import RunnableLambda
 
 from src.agents.advanced.agent import AdvancedAgent, fuse
-from src.agents.advanced.lexical import LexicalIndex
 
 
 class FakeRetriever(BaseRetriever):
@@ -25,6 +24,30 @@ class FakeRetriever(BaseRetriever):
         return list(self.documents)
 
 
+def test_lexical_side_is_a_langchain_retriever():
+    """Given a BaseRetriever lexical side, the agent invokes it with the question.
+
+    Given a vector side finding nothing and a LangChain retriever holding the
+    chunk about Evo Morales, when the agent answers, then the lexical
+    retriever was invoked exactly once with the question and its chunk
+    reaches the reranker as a candidate.
+    """
+    lexical = FakeRetriever(documents=[LEXICAL_CHUNK])
+    reranker = RecordingReranker()
+    agent = AdvancedAgent(
+        RetrieverThatFindsNothing(),
+        lexical,
+        reranker,
+        RunnableLambda(FakeLLM()),
+        top_k=2,
+    )
+
+    agent.answer("Evo Morales protestaron")
+
+    assert lexical.queries == ["Evo Morales protestaron"]
+    assert reranker.seen[0] == [LEXICAL_CHUNK]
+
+
 def test_vector_side_is_a_langchain_retriever():
     """Given a BaseRetriever vector side, the agent invokes it with the question.
 
@@ -36,7 +59,7 @@ def test_vector_side_is_a_langchain_retriever():
     reranker = RecordingReranker()
     agent = AdvancedAgent(
         retriever,
-        LexicalIndex([]),
+        RetrieverThatFindsNothing(),
         reranker,
         RunnableLambda(FakeLLM()),
         top_k=2,
@@ -156,7 +179,7 @@ def test_matches_follow_reranker_order_and_top_k():
     llm = FakeLLM()
     agent = AdvancedAgent(
         FakeRetriever(documents=[LEXICAL_CHUNK, THIRD_CHUNK]),
-        LexicalIndex([THIRD_CHUNK, OTHER_CHUNK]),
+        FakeRetriever(documents=[THIRD_CHUNK, OTHER_CHUNK]),
         reranker,
         RunnableLambda(llm),
         top_k=2,
@@ -184,7 +207,7 @@ def test_lexical_only_candidate_reaches_the_answer():
     llm = FakeLLM()
     agent = AdvancedAgent(
         RetrieverThatFindsNothing(),
-        LexicalIndex([LEXICAL_CHUNK, OTHER_CHUNK]),
+        FakeRetriever(documents=[LEXICAL_CHUNK, OTHER_CHUNK]),
         reranker,
         RunnableLambda(llm),
         top_k=2,

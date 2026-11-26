@@ -7,7 +7,6 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable
 
-from src.agents.advanced.lexical import LexicalIndex
 from src.agents.shared import NO_MATCH_ANSWER, PROMPT, Answer, Match, Source, format_docs
 
 Reranker = Callable[[str, list[Document]], list[Document]]
@@ -36,13 +35,13 @@ class AdvancedAgent:
     def __init__(
         self,
         vector_retriever: BaseRetriever,
-        lexical_index: LexicalIndex,
+        lexical_retriever: BaseRetriever,
         reranker: Reranker,
         llm: Runnable,
         top_k: int = 5,
     ) -> None:
         self._vector_retriever = vector_retriever
-        self._lexical_index = lexical_index
+        self._lexical_retriever = lexical_retriever
         self._reranker = reranker
         self._answer_chain = llm | StrOutputParser()
         self._top_k = top_k
@@ -55,7 +54,7 @@ class AdvancedAgent:
         """
         candidates = fuse(
             self._vector_retriever.invoke(question),
-            self._lexical_index.search(question, self._top_k),
+            self._lexical_retriever.invoke(question),
         )
         if not candidates:
             return Answer(answer=NO_MATCH_ANSWER)

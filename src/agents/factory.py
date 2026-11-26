@@ -1,5 +1,6 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
+from langchain_community.retrievers.bm25 import BM25Retriever
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_core.retrievers import BaseRetriever
@@ -8,7 +9,7 @@ from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
 
-from src.agents.advanced.lexical import LexicalIndex
+from src.agents.advanced.lexical import FindsNothingRetriever, tokenize
 from src.config import get_settings
 
 
@@ -51,11 +52,13 @@ def build_vector_store() -> QdrantVectorStore:
     )
 
 
-def build_lexical_index(store: QdrantVectorStore) -> LexicalIndex:
+def build_lexical_index(store: QdrantVectorStore, k: int) -> BaseRetriever:
     """Read every stored chunk from the collection and index it with BM25.
 
     Qdrant is the single source of truth: the lexical side sees exactly the
-    chunks the vector side searches.
+    chunks the vector side searches. Documents carry their Qdrant point id
+    because BM25Retriever routes its scores through ``Document.id``: with
+    the default ``None`` ids, every hit would collapse onto one document.
     """
     documents: list[Document] = []
     offset = None
@@ -69,7 +72,9 @@ def build_lexical_index(store: QdrantVectorStore) -> LexicalIndex:
         documents.extend(document_for(point) for point in points)
         if offset is None:
             break
-    return LexicalIndex(documents)
+    if not documents:
+        return FindsNothingRetriever()
+    return BM25Retriever.from_documents(documents, k=k, preprocess_func=tokenize)
 
 
 def document_for(point) -> Document:
@@ -83,4 +88,4 @@ def document_for(point) -> Document:
     metadata = {
         key: value for key, value in payload.get("metadata", {}).items() if not key.startswith("_")
     }
-    return Document(page_content=page_content, metadata=metadata)
+    return Document(id=str(point.id), page_content=page_content, metadata=metadata)
