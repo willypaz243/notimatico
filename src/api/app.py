@@ -1,10 +1,14 @@
 """FastAPI app exposing the Naive agent endpoint and the demo page."""
 
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
+from langchain_core.retrievers import BaseRetriever
+from langchain_openai import ChatOpenAI
+from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
 
 from src.agents.factory import build_llm, build_retriever, build_vector_store
@@ -34,18 +38,37 @@ class HealthResponse(BaseModel):
     status: str
 
 
-_cached_agent: NaiveAgent | None = None
+@lru_cache
+def get_vector_store() -> QdrantVectorStore:
+    """FastAPI dependency: the vector store, built once per process.
+
+    Cached with ``lru_cache`` because loading the embedder model is heavy.
+    """
+    return build_vector_store()
 
 
-def get_naive_agent() -> NaiveAgent:
-    """FastAPI dependency: the Naive agent, built lazily on first request.
+def get_retriever(
+    store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
+) -> BaseRetriever:
+    """FastAPI dependency: the top-k retriever over the vector store."""
+    return build_retriever(store)
+
+
+@lru_cache
+def get_llm() -> ChatOpenAI:
+    """FastAPI dependency: the chat model, built once per process."""
+    return build_llm()
+
+
+def get_naive_agent(
+    retriever: Annotated[BaseRetriever, Depends(get_retriever)],
+    llm: Annotated[ChatOpenAI, Depends(get_llm)],
+) -> NaiveAgent:
+    """FastAPI dependency: the Naive agent, assembled by the dependency system.
 
     Tests replace it through ``app.dependency_overrides[get_naive_agent]``.
     """
-    global _cached_agent
-    if _cached_agent is None:
-        _cached_agent = NaiveAgent(build_retriever(build_vector_store()), build_llm())
-    return _cached_agent
+    return NaiveAgent(retriever, llm)
 
 
 NaiveAgentDep = Annotated[NaiveAgent, Depends(get_naive_agent)]
