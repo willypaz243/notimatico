@@ -1,4 +1,4 @@
-# Cocha AI
+# Notimático
 
 **Sistema RAG de demostración sobre las noticias institucionales de la UMSS**,
 diseñado para comparar en vivo los tres niveles de madurez de un sistema de
@@ -54,21 +54,21 @@ Requisitos: **Python ≥ 3.13**, [uv](https://docs.astral.sh/uv/), **Docker** y
 [Ollama](https://ollama.com).
 
 ```bash
-git clone <repo>
-cd cocha-ai
+git clone https://github.com/willypaz243/notimatico.git
+cd notimatico
 cp .env.example .env
-uv sync                            # instala también los comandos cocha-*
+uv sync                            # instala también los comandos notimatico-*
 
 docker compose up -d qdrant        # base vectorial en localhost:6333
 ollama pull lfm3                   # modelo para responder (100% local)
 
-uv run cocha-index 15              # recolectar e indexar: ~150 noticias / ~2900 chunks
-uv run cocha-api                   # demo en http://127.0.0.1:8000
+uv run notimatico-index 15         # recolectar e indexar: ~150 noticias / ~2900 chunks
+uv run notimatico-api              # demo en http://127.0.0.1:8000
 ```
 
 Los comandos leen la configuración de `.env` automáticamente (no hace falta
-exportarla en la shell). `cocha-index <páginas>` es idempotente: lo repetís y
-hace *upsert* por URL y fragmento, sin duplicar. `cocha-api [puerto]` usa el
+exportarla en la shell). `notimatico-index <páginas>` es idempotente: lo repetís y
+hace *upsert* por URL y fragmento, sin duplicar. `notimatico-api [puerto]` usa el
 8000 por defecto.
 
 ## API
@@ -98,20 +98,20 @@ uv run langgraph dev
 
 ## Configuración
 
-Toda la configuración vive en `.env` con el prefijo `COCHA_SECCION__CAMPO`
+Toda la configuración vive en `.env` con el prefijo `NOTIMATICO_SECCION__CAMPO`
 (ver `.env.example`):
 
 | Variable | Valor por defecto | Descripción |
 | --- | --- | --- |
-| `COCHA_LLM__BASE_URL` | `http://localhost:11434/v1` | Servidor compatible con OpenAI (Ollama) |
-| `COCHA_LLM__MODEL` | `lfm3:cpu` | Modelo de chat local |
-| `COCHA_LLM__REASONING_EFFORT` | `low` | Presupuesta el razonamiento del modelo |
-| `COCHA_QDRANT__URL` | `http://localhost:6333` | Servidor Qdrant |
-| `COCHA_QDRANT__COLLECTION` | `umss_noticias` | Colección densa + BM25 |
-| `COCHA_SCRAPER__BASE_URL` | `https://www.umss.edu.bo` | Sitio de origen |
-| `COCHA_AGENT__TOP_K` | `5` | Fragmentos devueltos al modelo |
-| `COCHA_AGENT__CANDIDATES` | `20` | Candidatos antes del re-ranking |
-| `COCHA_AGENT__MAX_SEARCHES` | `3` | Presupuesto del bucle agentic |
+| `NOTIMATICO_LLM__BASE_URL` | `http://localhost:11434/v1` | Servidor compatible con OpenAI (Ollama) |
+| `NOTIMATICO_LLM__MODEL` | `lfm3:cpu` | Modelo de chat local |
+| `NOTIMATICO_LLM__REASONING_EFFORT` | `low` | Presupuesta el razonamiento del modelo |
+| `NOTIMATICO_QDRANT__URL` | `http://localhost:6333` | Servidor Qdrant |
+| `NOTIMATICO_QDRANT__COLLECTION` | `umss_noticias` | Colección densa + BM25 |
+| `NOTIMATICO_SCRAPER__BASE_URL` | `https://www.umss.edu.bo` | Sitio de origen |
+| `NOTIMATICO_AGENT__TOP_K` | `5` | Fragmentos devueltos al modelo |
+| `NOTIMATICO_AGENT__CANDIDATES` | `20` | Candidatos antes del re-ranking |
+| `NOTIMATICO_AGENT__MAX_SEARCHES` | `3` | Presupuesto del bucle agentic |
 
 ## Estructura
 

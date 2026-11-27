@@ -4,8 +4,8 @@ from src.config import Settings, get_settings
 
 
 def test_defaults_are_available_without_environment(monkeypatch):
-    monkeypatch.delenv("COCHA_QDRANT__URL", raising=False)
-    monkeypatch.delenv("COCHA_LLM__MODEL", raising=False)
+    monkeypatch.delenv("NOTIMATICO_QDRANT__URL", raising=False)
+    monkeypatch.delenv("NOTIMATICO_LLM__MODEL", raising=False)
 
     # _env_file=None: the defaults in code, whatever the local .env sets.
     settings = Settings(_env_file=None)
@@ -17,13 +17,13 @@ def test_defaults_are_available_without_environment(monkeypatch):
 
 
 def test_nested_environment_variable_overrides_default(monkeypatch):
-    monkeypatch.setenv("COCHA_QDRANT__URL", "http://qdrant.example:1234")
+    monkeypatch.setenv("NOTIMATICO_QDRANT__URL", "http://qdrant.example:1234")
 
     assert get_settings().qdrant.url == "http://qdrant.example:1234"
 
 
 def test_legacy_llm_api_key_variable_is_accepted(monkeypatch):
-    monkeypatch.delenv("COCHA_LLM__API_KEY", raising=False)
+    monkeypatch.delenv("NOTIMATICO_LLM__API_KEY", raising=False)
     monkeypatch.setenv("LLAMACPP_API_KEY", "legacy-secret")
 
     settings = Settings(_env_file=None)

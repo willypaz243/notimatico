@@ -1,4 +1,4 @@
-# Development Rules — cocha-ai
+# Development Rules — Notimático (cocha-ai)
 
 Best practices when implementing the backlog stories (`.opencode/plan-backlog.md`).
 Goal: **readable, testable, low-coupling** code, **without unnecessary complexity**.

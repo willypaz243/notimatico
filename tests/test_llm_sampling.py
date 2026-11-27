@@ -17,7 +17,7 @@ def test_llm_config_defaults_keep_generation_bounded():
 
 
 def test_build_llm_applies_the_configured_sampling(monkeypatch):
-    monkeypatch.setenv("COCHA_LLM__API_KEY", "test-key")
+    monkeypatch.setenv("NOTIMATICO_LLM__API_KEY", "test-key")
 
     model = build_llm()
     llm = get_settings().llm

@@ -1,4 +1,4 @@
-"""Central runtime configuration for Cocha AI, loaded from the environment."""
+"""Central runtime configuration for Notimático, loaded from the environment."""
 
 import os
 
@@ -42,7 +42,7 @@ class LlmConfig(BaseModel):
     def accept_legacy_api_key_variable(self) -> "LlmConfig":
         """Fall back to the legacy environment variable when the nested one is unset.
 
-        Nested fields only read ``COCHA_LLM__API_KEY``; accepting
+        Nested fields only read ``NOTIMATICO_LLM__API_KEY``; accepting
         ``LLAMACPP_API_KEY`` keeps environments that predate the rename working.
 
         Returns:
@@ -78,8 +78,8 @@ class AgentConfig(BaseModel):
 class Settings(BaseSettings):
     """All runtime configuration, overridable through environment variables.
 
-    Variables use the prefixed nested form ``COCHA_SECTION__FIELD`` (e.g.
-    ``COCHA_QDRANT__URL``), with the repository ``.env`` file as the local
+    Variables use the prefixed nested form ``NOTIMATICO_SECTION__FIELD`` (e.g.
+    ``NOTIMATICO_QDRANT__URL``), with the repository ``.env`` file as the local
     source. The prefix keeps unrelated shell variables out of the settings.
     """
 
@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     agent: AgentConfig = Field(default_factory=AgentConfig)
 
     model_config = SettingsConfigDict(
-        env_prefix="COCHA_",
+        env_prefix="NOTIMATICO_",
         env_file=".env",
         env_file_encoding="utf-8",
         env_nested_delimiter="__",
