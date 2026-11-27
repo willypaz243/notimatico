@@ -17,3 +17,4 @@ wheels/
 .env
 # Generated artifacts (BM25 lexical index cache)
 data/*.pkl
+.langgraph_api/
