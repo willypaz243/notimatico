@@ -18,11 +18,25 @@ class QdrantConfig(BaseModel):
 
 
 class LlmConfig(BaseModel):
-    """OpenAI-compatible chat model used to generate the answers."""
+    """OpenAI-compatible chat model used to generate the answers.
+
+    The defaults sample instead of decoding greedily: a small quantized
+    local model repeats the same sentence forever at ``temperature=0``,
+    so the loop guards (penalty, filters, token cap) are part of the
+    configuration, not of each call.
+    """
 
     base_url: str = "http://localhost:8080/v1"
     model: str = "swift-1.5-iq3_xxs"
     api_key: SecretStr = SecretStr("")
+    temperature: float = 0.7
+    top_p: float = 0.9
+    top_k: int = 40
+    min_p: float = 0.05
+    repetition_penalty: float = 1.15
+    max_tokens: int = 512
+    seed: int = 42
+    reasoning_effort: str = "low"
 
     @model_validator(mode="after")
     def accept_legacy_api_key_variable(self) -> "LlmConfig":
