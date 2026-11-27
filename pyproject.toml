@@ -1,7 +1,8 @@
 [project]
 name = "cocha-ai"
 version = "0.1.0"
-description = "Add your description here"
+description = "RAG demo sobre noticias de la UMSS: modos naive, avanzado y agentic, 100% local"
+license = "GPL-3.0-only"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
