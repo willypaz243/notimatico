@@ -1,17 +1,23 @@
 """Tests of the agentic agent: double decision loop over the Advanced retriever."""
 
+from datetime import date
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.retrievers import BaseRetriever
+from langchain_core.runnables import RunnableLambda
 
 from src.agents.agentic.agent import AgenticAgent
-from src.agents.agentic.nodes import Confidence, Decision, Sufficiency
+from src.agents.agentic.date_range import DateRange
+from src.agents.agentic.nodes import Confidence, Decision, RouteNode, Sufficiency
+from src.agents.agentic.state import AgentState
 from src.agents.factory import build_agentic_graph
 from src.agents.shared import NO_MATCH_ANSWER
 from tests.advanced.test_advanced_retriever import ECONOMIA, FUTBOL, PAN, make_store
+
+WINDOW_2026 = DateRange(date(2026, 1, 1), date(2026, 12, 31))
 
 
 class ScriptedChatModel(BaseChatModel):
@@ -54,11 +60,30 @@ class EmptyRetriever(BaseRetriever):
         return []
 
 
+class RecordingFactory:
+    """Builds one retriever per search, remembering the chosen date windows."""
+
+    def __init__(self, retriever: BaseRetriever) -> None:
+        self.retriever = retriever
+        self.windows: list[DateRange | None] = []
+
+    def __call__(self, window: DateRange | None) -> BaseRetriever:
+        self.windows.append(window)
+        return self.retriever
+
+
+def factory_for(retriever: BaseRetriever) -> RecordingFactory:
+    """Factory that ignores the window, for tests focused on other behavior."""
+    return RecordingFactory(retriever)
+
+
 def make_agent(responses: list[str], max_searches: int = 3):
     """The agentic agent over the four-chunk toy store, scripted decisions."""
     model = ScriptedChatModel(responses=responses)
     graph = build_agentic_graph(
-        make_store().as_retriever(search_kwargs={"k": 1}), model, max_searches=max_searches
+        factory_for(make_store().as_retriever(search_kwargs={"k": 1})),
+        model,
+        max_searches=max_searches,
     )
     return AgenticAgent(graph), model
 
@@ -67,8 +92,95 @@ def make_counting_agent(responses: list[str], max_searches: int = 3):
     """The same agent over a retriever that records every query it receives."""
     model = ScriptedChatModel(responses=responses)
     counting = CountingRetriever(inner=make_store().as_retriever(search_kwargs={"k": 1}))
-    graph = build_agentic_graph(counting, model, max_searches=max_searches)
+    graph = build_agentic_graph(factory_for(counting), model, max_searches=max_searches)
     return AgenticAgent(graph), model, counting
+
+
+def make_recording_agent(responses: list[str], max_searches: int = 3):
+    """Agent whose search tool records the window chosen for every search."""
+    model = ScriptedChatModel(responses=responses)
+    factory = RecordingFactory(make_store().as_retriever(search_kwargs={"k": 1}))
+    graph = build_agentic_graph(factory, model, max_searches=max_searches)
+    return AgenticAgent(graph), model, factory
+
+
+def test_decision_and_sufficiency_read_the_window():
+    """The Action protocol carries both the query and the chosen date window."""
+    decision = Decision.from_text("Action: buscar novedades [2026]")
+    reformulation = Sufficiency.from_text("Action: reformular noticias [2024:2026]")
+
+    assert decision.query == "novedades"
+    assert decision.window == DateRange.from_text("2026")
+    assert reformulation.query == "noticias"
+    assert reformulation.window == DateRange.from_text("2024:2026")
+
+
+def test_route_defaults_to_a_recent_window():
+    """Without an explicit range, the first search favors the last year."""
+    node = RouteNode(RunnableLambda(lambda _: "Action: buscar novedades"))
+    state: AgentState = {
+        "question": "¿Cuáles son las últimas novedades?",
+        "queries": [],
+        "windows": [],
+        "observations": [],
+        "action": "",
+        "answer": "",
+        "confidence": "",
+    }
+
+    action = node(state)
+
+    assert action == {"action": "novedades", "windows": [DateRange.recent(date.today()).label]}
+
+
+def test_search_uses_the_window_written_by_the_decider():
+    """The retriever factory receives the window the router chose."""
+    agent, _, factory = make_recording_agent(
+        [
+            "Action: buscar novedades [2026]",
+            "Action: suficiente",
+            "Respuesta.",
+            "Confianza: alta",
+        ]
+    )
+
+    agent.answer("últimas novedades")
+
+    assert factory.windows == [WINDOW_2026]
+
+
+def test_reformulation_widens_the_window_when_the_model_omits_it():
+    """A search that needs another query automatically reaches further back."""
+    agent, _, factory = make_recording_agent(
+        [
+            "Action: buscar noticias [2026]",
+            "Action: reformular noticias antiguas",
+            "Action: suficiente",
+            "Respuesta.",
+            "Confianza: alta",
+        ]
+    )
+
+    agent.answer("noticias")
+
+    assert factory.windows == [WINDOW_2026, WINDOW_2026.widened()]
+
+
+def test_reformulation_can_choose_an_arbitrary_window():
+    """The model may override the automatic widening with its own interval."""
+    agent, _, factory = make_recording_agent(
+        [
+            "Action: buscar noticias [2026]",
+            "Action: reformular noticias [2020:2026]",
+            "Action: suficiente",
+            "Respuesta.",
+            "Confianza: alta",
+        ]
+    )
+
+    agent.answer("noticias")
+
+    assert factory.windows[1] == DateRange.from_text("2020:2026")
 
 
 def test_offtopic_question_gets_a_direct_answer_without_searching():
@@ -267,7 +379,7 @@ def test_nothing_found_after_the_budget_answers_the_no_match_message():
             "Action: reformular pan",
         ]
     )
-    graph = build_agentic_graph(EmptyRetriever(), model, max_searches=2)
+    graph = build_agentic_graph(lambda _: EmptyRetriever(), model, max_searches=2)
 
     result = AgenticAgent(graph).answer("economia nacional")
 

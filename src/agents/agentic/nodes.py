@@ -1,9 +1,14 @@
 """Graph nodes of the agentic agent: two decisions, search, answer, grade."""
 
+import re
+from collections.abc import Callable
+from datetime import date
+
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable
 
+from src.agents.agentic.date_range import DateRange
 from src.agents.agentic.prompts import DIRECT_PROMPT, GRADE_PROMPT, ROUTE_PROMPT, SUFFICIENCY_PROMPT
 from src.agents.agentic.state import AgentState
 from src.agents.shared import NO_MATCH_ANSWER, PROMPT, format_docs
@@ -11,6 +16,25 @@ from src.agents.shared import NO_MATCH_ANSWER, PROMPT, format_docs
 ACTION_PREFIX = "action:"
 SEARCH_COMMAND = "buscar"
 REFORMULATE_COMMAND = "reformular"
+WINDOW_SUFFIX = re.compile(r"\[([^\]]+)\]\s*$")
+
+RetrieverFactory = Callable[[DateRange | None], BaseRetriever]
+
+
+def _split_window(argument: str) -> tuple[str, str]:
+    """Separate the search query from a trailing ``[range]`` annotation.
+
+    Args:
+        argument: Raw words following an Action command.
+
+    Returns:
+        The query without the annotation and the range text (empty if
+        the model wrote none).
+    """
+    match = WINDOW_SUFFIX.search(argument)
+    if match is None:
+        return argument.strip(), ""
+    return argument[: match.start()].strip(), match[1].strip()
 
 
 class _CommandParser:
@@ -50,10 +74,12 @@ class Decision:
 
     Attributes:
         query: The search query the router wrote, empty to answer directly.
+        window: The publication-date range written in brackets, if any.
     """
 
-    def __init__(self, query: str) -> None:
+    def __init__(self, query: str, window: DateRange | None = None) -> None:
         self.query = query
+        self.window = window
 
     @classmethod
     def from_text(cls, text: str) -> "Decision":
@@ -63,10 +89,11 @@ class Decision:
             text: Raw model output, preamble included.
 
         Returns:
-            A decision whose query is the written search, empty to answer
-            directly.
+            A decision whose query is the written search and whose window
+            is the bracketed range, empty when it wants to answer directly.
         """
-        return cls(_CommandParser(SEARCH_COMMAND).argument(text))
+        query, window = _split_window(_CommandParser(SEARCH_COMMAND).argument(text))
+        return cls(query, DateRange.from_text(window))
 
 
 class Sufficiency:
@@ -74,10 +101,12 @@ class Sufficiency:
 
     Attributes:
         query: The reformulated search to run, empty when the chunks suffice.
+        window: The publication-date range written in brackets, if any.
     """
 
-    def __init__(self, query: str) -> None:
+    def __init__(self, query: str, window: DateRange | None = None) -> None:
         self.query = query
+        self.window = window
 
     @classmethod
     def from_text(cls, text: str) -> "Sufficiency":
@@ -87,10 +116,11 @@ class Sufficiency:
             text: Raw model output, preamble included.
 
         Returns:
-            A sufficiency whose query is the reformulation to search
-            next, empty when the context is enough.
+            A sufficiency with the reformulated query and its optional
+            window, empty when the context is enough.
         """
-        return cls(_CommandParser(REFORMULATE_COMMAND).argument(text))
+        query, window = _split_window(_CommandParser(REFORMULATE_COMMAND).argument(text))
+        return cls(query, DateRange.from_text(window))
 
 
 class RouteNode:
@@ -106,11 +136,21 @@ class RouteNode:
             state: Graph state holding the question.
 
         Returns:
-            A partial state whose ``action`` is the query to search,
-            empty to answer directly.
+            A partial state whose ``action`` is the query to search and
+            ``windows`` its chosen date range, empty to answer directly.
         """
-        prompt = ROUTE_PROMPT.format(question=state["question"])
-        return {"action": Decision.from_text(self._chain.invoke(prompt)).query}
+        today = date.today()
+        decision = Decision.from_text(
+            self._chain.invoke(
+                ROUTE_PROMPT.format(
+                    question=state["question"], today=today.isoformat(), year=today.year
+                )
+            )
+        )
+        if not decision.query:
+            return {"action": ""}
+        window = decision.window or DateRange.recent(today)
+        return {"action": decision.query, "windows": [window.label]}
 
 
 class DirectAnswerNode:
@@ -132,23 +172,26 @@ class DirectAnswerNode:
 
 
 class SearchNode:
-    """Run the chosen query through the injected retriever tool."""
+    """Run the chosen query through a retriever built for its date window."""
 
-    def __init__(self, retriever: BaseRetriever) -> None:
-        self._retriever = retriever
+    def __init__(self, factory: RetrieverFactory) -> None:
+        self._factory = factory
 
     def __call__(self, state: AgentState) -> dict:
         """Search the pending action, falling back to the question.
 
         Args:
-            state: Graph state holding the pending ``action`` query.
+            state: Graph state holding the pending ``action`` query and
+                the date window chosen for it.
 
         Returns:
             A partial state appending the query to ``queries`` and its
             found chunks to ``observations``.
         """
         query = state["action"] or state["question"]
-        return {"queries": [query], "observations": self._retriever.invoke(query)}
+        labels = state.get("windows", [])
+        window = DateRange.from_text(labels[-1]) if labels else None
+        return {"queries": [query], "observations": self._factory(window).invoke(query)}
 
 
 class ContextDecisionNode:
@@ -166,14 +209,27 @@ class ContextDecisionNode:
 
         Returns:
             A partial state whose ``action`` is the reformulation to
-            search next, empty when the context suffices.
+            search next and ``windows`` its date range, empty when the
+            context suffices.
         """
+        today = date.today()
+        labels = state.get("windows", [])
+        previous = DateRange.from_text(labels[-1]) if labels else None
         prompt = SUFFICIENCY_PROMPT.format(
             question=state["question"],
             queries=", ".join(state.get("queries", [])) or "ninguna",
+            windows=", ".join(labels) or "ninguno",
             observations=format_docs(list(state.get("observations", []))) or "ninguno",
+            today=today.isoformat(),
+            year=today.year,
         )
-        return {"action": Sufficiency.from_text(self._chain.invoke(prompt)).query}
+        decision = Sufficiency.from_text(self._chain.invoke(prompt))
+        if not state.get("observations") and not decision.query:
+            decision = Sufficiency(state["question"])
+        if not decision.query:
+            return {"action": ""}
+        window = decision.window or (previous.widened() if previous else DateRange.recent(today))
+        return {"action": decision.query, "windows": [window.label]}
 
 
 class AnswerNode:

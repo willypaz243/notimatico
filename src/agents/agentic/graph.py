@@ -6,7 +6,7 @@ by the same factory the API's dependency chain uses.
 """
 
 from src.agents.factory import (
-    build_advanced_retriever,
+    build_advanced_retriever_factory,
     build_agentic_graph,
     build_hybrid_vector_store,
     build_llm,
@@ -17,7 +17,7 @@ from src.config import get_settings
 _settings = get_settings()
 
 graph = build_agentic_graph(
-    build_advanced_retriever(
+    build_advanced_retriever_factory(
         build_hybrid_vector_store(),
         build_rerank_compressor(),
         build_llm(),

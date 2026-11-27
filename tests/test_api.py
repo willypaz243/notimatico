@@ -86,7 +86,7 @@ def make_agentic_agent() -> AgenticAgent:
     chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     chunk_store.store([chunk])
     graph = build_agentic_graph(
-        chunk_store.vector_store.as_retriever(search_kwargs={"k": 5}),
+        lambda _: chunk_store.vector_store.as_retriever(search_kwargs={"k": 5}),
         ScriptedChatModel(
             responses=[
                 "Action: buscar cierto",
@@ -103,7 +103,7 @@ def make_agentic_agent() -> AgenticAgent:
 def unused_agentic_agent() -> AgenticAgent:
     """Agentic agent that answers at once, for tests that never call it."""
     graph = build_agentic_graph(
-        RetrieverThatFindsNothing(),
+        lambda _: RetrieverThatFindsNothing(),
         ScriptedChatModel(responses=["Action: responder", "Respuesta directa."]),
         max_searches=3,
     )

@@ -10,13 +10,15 @@ from langchain_core.prompts import PromptTemplate
 
 ROUTE_PROMPT = PromptTemplate.from_template(
     """Eres el coordinador de un agente que responde sobre noticias institucionales de la Universidad Mayor de San Simon (UMSS).
+Hoy es {today}.
 
 Pregunta: {question}
 
 Si necesitas evidencias de noticias de la UMSS para responder con fuentes, decide buscar y formula la mejor consulta de busqueda (usa las palabras y la entidad central de la pregunta).
+Agrega al final de la consulta un rango de publicacion entre corchetes: [AAAA] para un anno, [AAAA:AAAA] para varios, o [AAAA-MM-DD:AAAA-MM-DD] para fechas exactas. Para preguntas sobre ultimas novedades usa [{year}].
 Si la pregunta es un saludo, conversacion o conocimiento general que no requiere noticias de la UMSS, decide responder directamente.
 Responde exactamente una linea, una de estas dos opciones:
-Action: buscar <consulta>
+Action: buscar <consulta> [rango]
 Action: responder"""
 )
 
@@ -30,6 +32,7 @@ pregunta: {question}"""
 
 SUFFICIENCY_PROMPT = PromptTemplate.from_template(
     """El agente busco noticias de la UMSS para responder la pregunta.
+Hoy es {today}. Rangos ya usados: {windows}.
 
 Pregunta: {question}
 Consultas usadas: {queries}
@@ -38,9 +41,10 @@ Fragmentos encontrados hasta ahora:
 
 Si los fragmentos respaldan una respuesta suficiente para la pregunta, decide que el contexto es suficiente.
 Si no, escribe una consulta nueva que pueda encontrar lo que falta: otras palabras, sinonimos o la entidad central.
+Agrega al final un rango de publicacion entre corchetes. Si falta informacion o los fragmentos son antiguos para una pregunta sobre novedades, amplia el rango anterior hacia atras (por ejemplo [2026] -> [2025:2026]).
 Responde exactamente una linea, una de estas dos opciones:
 Action: suficiente
-Action: reformular <consulta>"""
+Action: reformular <consulta> [rango]"""
 )
 
 GRADE_PROMPT = PromptTemplate.from_template(

@@ -67,9 +67,9 @@ def test_answers_with_source():
     """Given one stored chunk, the agent answers with its source.
 
     Given a collection holding one chunk, when the agent answers a
-    question, then it embeds the question, stuffs the chunk text into
-    the LLM prompt, and returns the LLM's answer together with the
-    chunk's citation (title, category, published and url).
+    question, then it embeds the question, stuffs the chunk text and its
+    publication date into the LLM prompt, and returns the LLM's answer
+    together with the chunk's citation (title, category, published and url).
     """
     chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     embeddings, llm = FakeEmbeddings(), FakeLLM()
@@ -86,6 +86,8 @@ def test_answers_with_source():
     assert embeddings.questions == ["¿Es cierto?"]
     prompt = llm.prompts[0]
     assert chunk.text in prompt
+    assert chunk.published.isoformat() in prompt
+    assert "fecha de publicación" in prompt
     assert "¿Es cierto?" in prompt
     assert "español" in prompt
 

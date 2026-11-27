@@ -16,6 +16,7 @@ from src.agents.advanced.agent import AdvancedAgent
 from src.agents.agentic.agent import AgenticAgent
 from src.agents.factory import (
     build_advanced_retriever,
+    build_advanced_retriever_factory,
     build_agentic_graph,
     build_hybrid_vector_store,
     build_llm,
@@ -189,13 +190,13 @@ def get_agentic_agent(
     Returns:
         The Agentic agent over the assembled graph.
     """
-    tool = build_advanced_retriever(
+    tool_factory = build_advanced_retriever_factory(
         store,
         compressor,
         llm,
         candidates=get_settings().agent.candidates,
     )
-    graph = build_agentic_graph(tool, llm, max_searches=get_settings().agent.max_searches)
+    graph = build_agentic_graph(tool_factory, llm, max_searches=get_settings().agent.max_searches)
     return AgenticAgent(graph)
 
 

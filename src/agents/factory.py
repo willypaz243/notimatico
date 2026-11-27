@@ -1,5 +1,7 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
+from collections.abc import Callable
+
 from langchain_classic.retrievers import ContextualCompressionRetriever, MultiQueryRetriever
 from langchain_classic.retrievers.document_compressors import CrossEncoderReranker
 from langchain_community.cross_encoders.huggingface import HuggingFaceCrossEncoder
@@ -15,7 +17,9 @@ from langchain_qdrant.sparse_embeddings import SparseEmbeddings
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from qdrant_client import QdrantClient
+from qdrant_client.models import DatetimeRange, FieldCondition, Filter
 
+from src.agents.agentic.date_range import DateRange
 from src.agents.agentic.nodes import (
     AnswerNode,
     ContextDecisionNode,
@@ -76,16 +80,33 @@ def build_llm() -> ChatOpenAI:
     )
 
 
-def build_retriever(store: QdrantVectorStore) -> BaseRetriever:
+def _date_filter(window: DateRange) -> Filter:
+    """Qdrant condition restricting a search to the window's publication dates."""
+    return Filter(
+        must=[
+            FieldCondition(
+                key="metadata.published",
+                range=DatetimeRange(gte=window.start.isoformat(), lte=window.end.isoformat()),
+            )
+        ]
+    )
+
+
+def build_retriever(store: QdrantVectorStore, window: DateRange | None = None) -> BaseRetriever:
     """Create the top-k retriever over a news vector store.
 
     Args:
         store: Vector store of news chunks.
+        window: Optional publication-date interval to restrict the search.
 
     Returns:
-        A retriever returning the configured ``agent.top_k`` chunks.
+        A retriever returning the configured ``agent.top_k`` chunks, only
+        from the window when one is given.
     """
-    return store.as_retriever(search_kwargs={"k": get_settings().agent.top_k})
+    search_kwargs: dict[str, object] = {"k": get_settings().agent.top_k}
+    if window is not None:
+        search_kwargs["filter"] = _date_filter(window)
+    return store.as_retriever(search_kwargs=search_kwargs)
 
 
 def build_rerank_compressor() -> CrossEncoderReranker:
@@ -172,6 +193,7 @@ def build_advanced_retriever(
     compressor: BaseDocumentCompressor,
     llm: BaseLanguageModel,
     candidates: int = 20,
+    window: DateRange | None = None,
 ) -> BaseRetriever:
     """Assemble the Advanced mode retrieval pipeline as one LangChain retriever.
 
@@ -185,11 +207,15 @@ def build_advanced_retriever(
         compressor: Reranker ordering the candidates by relevance.
         llm: Chat model writing the sub-queries.
         candidates: Points fetched from Qdrant per sub-query.
+        window: Optional publication-date interval for the whole pipeline.
 
     Returns:
         One retriever running sub-queries, hybrid fusion and rerank.
     """
-    hybrid_retriever = store.as_retriever(search_kwargs={"k": candidates})
+    search_kwargs: dict[str, object] = {"k": candidates}
+    if window is not None:
+        search_kwargs["filter"] = _date_filter(window)
+    hybrid_retriever = store.as_retriever(search_kwargs=search_kwargs)
     subqueries = MultiQueryRetriever.from_llm(
         retriever=hybrid_retriever,
         llm=llm,
@@ -199,8 +225,32 @@ def build_advanced_retriever(
     return ContextualCompressionRetriever(base_compressor=compressor, base_retriever=subqueries)
 
 
+def build_advanced_retriever_factory(
+    store: QdrantVectorStore,
+    compressor: BaseDocumentCompressor,
+    llm: BaseLanguageModel,
+    candidates: int = 20,
+) -> Callable[[DateRange | None], BaseRetriever]:
+    """Create the agentic search tool, rebuilt per search with its date window.
+
+    Args:
+        store: Hybrid vector store of news chunks.
+        compressor: Reranker ordering the candidates by relevance.
+        llm: Chat model writing the sub-queries.
+        candidates: Points fetched from Qdrant per sub-query.
+
+    Returns:
+        A factory mapping an optional date window to a full Advanced retriever.
+    """
+
+    def build(window: DateRange | None) -> BaseRetriever:
+        return build_advanced_retriever(store, compressor, llm, candidates, window)
+
+    return build
+
+
 def build_agentic_graph(
-    retriever: BaseRetriever,
+    retriever_factory: Callable[[DateRange | None], BaseRetriever],
     llm: BaseLanguageModel,
     max_searches: int = 3,
 ) -> CompiledStateGraph:
@@ -215,7 +265,7 @@ def build_agentic_graph(
     are Spanish because Studio shows them live during the talk.
 
     Args:
-        retriever: Retriever serving as the graph's search tool.
+        retriever_factory: Builds the search tool for each chosen date window.
         llm: Chat model driving the decisions, the answer and the grade.
         max_searches: Search budget of the reformulation loop.
 
@@ -239,7 +289,7 @@ def build_agentic_graph(
     graph = StateGraph(AgentState)  # ty: ignore[invalid-argument-type]
     graph.add_node("decide_buscar", RouteNode(llm))
     graph.add_node("responder_directo", DirectAnswerNode(llm))
-    graph.add_node("buscar", SearchNode(retriever))
+    graph.add_node("buscar", SearchNode(retriever_factory))
     graph.add_node("decide_contexto", ContextDecisionNode(llm))
     graph.add_node("responder", AnswerNode(llm))
     graph.add_node("confianza", GradeNode(llm))

@@ -35,6 +35,7 @@ class AgenticAgent:
             {
                 "question": question,
                 "queries": [],
+                "windows": [],
                 "observations": [],
                 "action": "",
                 "answer": "",

@@ -11,6 +11,8 @@ NO_MATCH_ANSWER = "No encontré ninguna noticia relevante para tu pregunta."
 PROMPT = PromptTemplate.from_template(
     """Responde en español usando solo la información del contexto.
 Si el contexto no contiene la respuesta, di "No tengo información sobre eso".
+Cuando la pregunta hable de fechas, novedades o actualidad, usa la fecha
+de publicación de cada fragmento y no presentes noticias antiguas como recientes.
 
 context: {context}
 
@@ -84,12 +86,24 @@ class Answer:
 
 
 def format_docs(docs: list[Document]) -> str:
-    """Join the retrieved chunks into a single context string.
+    """Join the retrieved chunks into a context with their citations.
+
+    The publication date goes into the context so the model can answer
+    questions about recency instead of treating every chunk as current.
 
     Args:
         docs: The retrieved chunks.
 
     Returns:
-        The chunk texts separated by blank lines.
+        One labeled block per chunk, separated by blank lines.
     """
-    return "\n\n".join(doc.page_content for doc in docs)
+    blocks = []
+    for doc in docs:
+        title = doc.metadata["title"]
+        published = doc.metadata["published"]
+        category = doc.metadata["category"]
+        blocks.append(
+            f"noticia: {title}\nfecha de publicación: {published}\ncategoría: {category}\n"
+            f"texto: {doc.page_content}"
+        )
+    return "\n\n".join(blocks)
