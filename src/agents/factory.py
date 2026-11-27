@@ -48,7 +48,9 @@ def build_llm() -> ChatOpenAI:
     travel through ``extra_body`` (the strict OpenAI SDK signature
     rejects them as top-level parameters); ``seed`` is a first-class
     ChatOpenAI parameter. The fixed seed keeps the demo reproducible
-    while temperature stays above zero.
+    while temperature stays above zero. ``reasoning_effort`` budgets the
+    local reasoning model: without it the generation is spent mostly on
+    thinking, sometimes answering with empty content.
     """
     llm = get_settings().llm
     return ChatOpenAI(
@@ -59,9 +61,6 @@ def build_llm() -> ChatOpenAI:
         top_p=llm.top_p,
         max_tokens=llm.max_tokens,
         seed=llm.seed,
-        # The local model is a reasoning model: without a budget it spends
-        # most of the generation on thinking (and sometimes answers with
-        # empty content). "low" keeps the demo fast.
         reasoning_effort=llm.reasoning_effort,
         extra_body={
             "top_k": llm.top_k,
@@ -194,8 +193,6 @@ def build_agentic_graph(
             return "buscar"
         return "responder"
 
-    # ty cannot match langgraph's StateLike bound for a reducer-Annotated
-    # TypedDict; the runtime contract is langgraph's documented schema.
     graph = StateGraph(AgentState)  # ty: ignore[invalid-argument-type]
     graph.add_node("decide_buscar", RouteNode(llm))
     graph.add_node("responder_directo", DirectAnswerNode(llm))

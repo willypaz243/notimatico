@@ -14,18 +14,26 @@ REFORMULATE_COMMAND = "reformular"
 
 
 class _CommandParser:
-    """Shared line scanner for the ``Action:`` protocol of the deciders.
+    """Line scanner of the ``Action:`` protocol shared by the two deciders.
 
-    Reasoning preamble before the line is tolerated; without a usable
-    line the command words after the prefix are simply empty, which the
-    callers read as "no search" / "the context is enough".
+    A reasoning preamble before the Action line is tolerated; a missing
+    Action line yields an empty argument, which the callers read as
+    "answer directly" / "the context is enough".
     """
 
     def __init__(self, command: str) -> None:
         self._command = command
 
     def argument(self, text: str) -> str:
-        """The words after the command on the first Action line, if any."""
+        """Read the words following the command on the first Action line.
+
+        Args:
+            text: Raw model output, preamble included.
+
+        Returns:
+            The command argument, empty when the line is missing, is a
+            different command, or carries no words.
+        """
         for line in text.splitlines():
             stripped = line.strip()
             if not stripped.lower().startswith(ACTION_PREFIX):
@@ -38,24 +46,50 @@ class _CommandParser:
 
 
 class Decision:
-    """The entry router's move parsed from the model's output."""
+    """The entry router's move parsed from the model's output.
+
+    Attributes:
+        query: The search query the router wrote, empty to answer directly.
+    """
 
     def __init__(self, query: str) -> None:
-        self.query = query  # empty means "answer directly"
+        self.query = query
 
     @classmethod
     def from_text(cls, text: str) -> "Decision":
+        """Parse the router's ``Action: buscar`` protocol.
+
+        Args:
+            text: Raw model output, preamble included.
+
+        Returns:
+            A decision whose query is the written search, empty to answer
+            directly.
+        """
         return cls(_CommandParser(SEARCH_COMMAND).argument(text))
 
 
 class Sufficiency:
-    """The context grader's reformulation, empty when the chunks suffice."""
+    """The context grader's reformulation parsed from its output.
+
+    Attributes:
+        query: The reformulated search to run, empty when the chunks suffice.
+    """
 
     def __init__(self, query: str) -> None:
-        self.query = query  # empty means "enough context"
+        self.query = query
 
     @classmethod
     def from_text(cls, text: str) -> "Sufficiency":
+        """Parse the grader's ``Action: reformular`` protocol.
+
+        Args:
+            text: Raw model output, preamble included.
+
+        Returns:
+            A sufficiency whose query is the reformulation to search
+            next, empty when the context is enough.
+        """
         return cls(_CommandParser(REFORMULATE_COMMAND).argument(text))
 
 
@@ -66,6 +100,15 @@ class RouteNode:
         self._chain = llm | StrOutputParser()
 
     def __call__(self, state: AgentState) -> dict:
+        """Choose the query to search for the question.
+
+        Args:
+            state: Graph state holding the question.
+
+        Returns:
+            A partial state whose ``action`` is the query to search,
+            empty to answer directly.
+        """
         prompt = ROUTE_PROMPT.format(question=state["question"])
         return {"action": Decision.from_text(self._chain.invoke(prompt)).query}
 
@@ -77,6 +120,14 @@ class DirectAnswerNode:
         self._chain = llm | StrOutputParser()
 
     def __call__(self, state: AgentState) -> dict:
+        """Answer the question with general knowledge.
+
+        Args:
+            state: Graph state holding the question.
+
+        Returns:
+            A partial state whose ``answer`` is the generic reply.
+        """
         return {"answer": self._chain.invoke(DIRECT_PROMPT.format(question=state["question"]))}
 
 
@@ -87,6 +138,15 @@ class SearchNode:
         self._retriever = retriever
 
     def __call__(self, state: AgentState) -> dict:
+        """Search the pending action, falling back to the question.
+
+        Args:
+            state: Graph state holding the pending ``action`` query.
+
+        Returns:
+            A partial state appending the query to ``queries`` and its
+            found chunks to ``observations``.
+        """
         query = state["action"] or state["question"]
         return {"queries": [query], "observations": self._retriever.invoke(query)}
 
@@ -98,6 +158,16 @@ class ContextDecisionNode:
         self._chain = llm | StrOutputParser()
 
     def __call__(self, state: AgentState) -> dict:
+        """Judge whether the accumulated chunks back an answer.
+
+        Args:
+            state: Graph state holding the question, the queries used and
+                the chunks found so far.
+
+        Returns:
+            A partial state whose ``action`` is the reformulation to
+            search next, empty when the context suffices.
+        """
         prompt = SUFFICIENCY_PROMPT.format(
             question=state["question"],
             queries=", ".join(state.get("queries", [])) or "ninguna",
@@ -113,6 +183,15 @@ class AnswerNode:
         self._chain = llm | StrOutputParser()
 
     def __call__(self, state: AgentState) -> dict:
+        """Ground the answer in the accumulated chunks.
+
+        Args:
+            state: Graph state holding the question and the chunks found.
+
+        Returns:
+            A partial state whose ``answer`` is generated from the
+            chunks, or the no-match message when there are none.
+        """
         documents = list(state.get("observations", []))
         if not documents:
             return {"answer": NO_MATCH_ANSWER}
@@ -121,19 +200,33 @@ class AnswerNode:
 
 
 GRADE_LEVELS = ("alta", "media", "baja")
-# A classifier that names no level shows caution, never an invented "alta".
 DEFAULT_LEVEL = "media"
 
 
 class Confidence:
-    """The self-grade word the classifier output contains, if any."""
+    """The self-grade word the classifier output contains, if any.
+
+    A classifier that names no level gets the caution default, never an
+    invented "alta".
+
+    Attributes:
+        level: One of ``GRADE_LEVELS``.
+    """
 
     def __init__(self, level: str) -> None:
         self.level = level
 
     @classmethod
     def from_text(cls, text: str) -> "Confidence":
-        """Take the level word appearing earliest in the output."""
+        """Pick the level word appearing earliest in the output.
+
+        Args:
+            text: Raw classifier output, explanation included.
+
+        Returns:
+            A confidence with the earliest level word, or the caution
+            default when the output names none.
+        """
         lowered = text.lower()
         found = [(lowered.find(level), level) for level in GRADE_LEVELS if level in lowered]
         if not found:
@@ -148,6 +241,15 @@ class GradeNode:
         self._chain = llm | StrOutputParser()
 
     def __call__(self, state: AgentState) -> dict:
+        """Grade how well the context grounds the generated answer.
+
+        Args:
+            state: Graph state holding the answer and its chunks.
+
+        Returns:
+            A partial state whose ``confidence`` is the grade word,
+            empty when no chunk grounds the answer.
+        """
         documents = list(state.get("observations", []))
         if not documents:
             return {"confidence": ""}

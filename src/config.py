@@ -40,7 +40,11 @@ class LlmConfig(BaseModel):
 
     @model_validator(mode="after")
     def accept_legacy_api_key_variable(self) -> "LlmConfig":
-        # Nested fields only read COCHA_LLM__API_KEY; keep the old name working.
+        """Fall back to the legacy environment variable when the nested one is unset.
+
+        Nested fields only read ``COCHA_LLM__API_KEY``; accepting
+        ``LLAMACPP_API_KEY`` keeps environments that predate the rename working.
+        """
         if not self.api_key.get_secret_value():
             legacy = os.environ.get("LLAMACPP_API_KEY", "")
             if legacy:
