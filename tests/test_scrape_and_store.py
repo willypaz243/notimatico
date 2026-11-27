@@ -11,7 +11,12 @@ from src.scripts import scrape_and_store
 
 BASE_URL = "https://www.umss.edu.bo"
 
-CATEGORIES_JSON = json.dumps([{"id": 4, "name": "Noticias"}, {"id": 9, "name": "Comunicados"}])
+CATEGORIES_JSON = json.dumps(
+    [
+        {"id": 1, "slug": "noticias", "name": "Noticias"},
+        {"id": 9, "slug": "comunicados", "name": "Comunicados"},
+    ]
+)
 
 POSTS_PAGE_1 = json.dumps(
     [
@@ -20,7 +25,7 @@ POSTS_PAGE_1 = json.dumps(
             "content": {"rendered": "<p>Texto A uno.</p><p>Texto A dos.</p>"},
             "date": "2026-11-18T09:00:00",
             "link": "https://www.umss.edu.bo/primera-noticia/",
-            "categories": [4],
+            "categories": [1],
         },
         {
             "title": {"rendered": "Segunda noticia"},
@@ -57,8 +62,9 @@ def session():
     return FakeSession(
         {
             f"{BASE_URL}/wp-json/wp/v2/categories?per_page=100": CATEGORIES_JSON,
-            f"{BASE_URL}/wp-json/wp/v2/posts?page=1&per_page=10": POSTS_PAGE_1,
-            f"{BASE_URL}/wp-json/wp/v2/posts?page=2&per_page=10": EMPTY_PAGE,
+            f"{BASE_URL}/wp-json/wp/v2/categories?slug=noticias": '[{"id": 1}]',
+            f"{BASE_URL}/wp-json/wp/v2/posts?categories=1&page=1&per_page=10": POSTS_PAGE_1,
+            f"{BASE_URL}/wp-json/wp/v2/posts?categories=1&page=2&per_page=10": EMPTY_PAGE,
         }
     )
 

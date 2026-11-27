@@ -26,6 +26,7 @@ class Scraper:
         scraper = get_settings().scraper
         self.session = session or requests.Session()
         self.base_url = base_url or scraper.base_url
+        self.news_category = scraper.news_category
         self.session.headers["User-Agent"] = scraper.user_agent
 
     def scrape(self, page_count: int) -> list[Article]:
@@ -39,10 +40,11 @@ class Scraper:
             The collected articles, in feed order, without duplicates.
         """
         categories = self._category_names()
+        news_id = self._news_category_id()
         articles: list[Article] = []
         seen_urls: set[str] = set()
         for page in range(1, page_count + 1):
-            posts = self._posts(page)
+            posts = self._posts(page, news_id)
             if not posts:
                 break
             for post in posts:
@@ -57,12 +59,26 @@ class Scraper:
         response = self.session.get(f"{self.base_url}/wp-json/wp/v2/categories?per_page=100")
         return {int(item["id"]): str(item["name"]) for item in response.json()}
 
-    def _posts(self, page: int) -> list[dict]:
-        """Fetch one page of the posts feed."""
+    def _posts(self, page: int, news_id: int) -> list[dict]:
+        """Fetch one page of the news-category posts feed."""
         response = self.session.get(
-            f"{self.base_url}/wp-json/wp/v2/posts?page={page}&per_page={PER_PAGE}"
+            f"{self.base_url}/wp-json/wp/v2/posts?categories={news_id}&page={page}&per_page={PER_PAGE}"
         )
         return response.json()
+
+    def _news_category_id(self) -> int:
+        """The id of the site's news category, resolved from the config slug.
+
+        Raises:
+            ValueError: When the site has no category with the configured slug.
+        """
+        response = self.session.get(
+            f"{self.base_url}/wp-json/wp/v2/categories?slug={self.news_category}"
+        )
+        found = response.json()
+        if not found:
+            raise ValueError(f"Unknown news category slug: {self.news_category}")
+        return int(found[0]["id"])
 
     @staticmethod
     def _category_of(post: dict, categories: dict[int, str]) -> str:

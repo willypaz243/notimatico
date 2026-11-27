@@ -59,6 +59,7 @@ class ScraperConfig(BaseModel):
     """Source site of the news articles."""
 
     base_url: str = "https://www.umss.edu.bo"
+    news_category: str = "noticias"
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
