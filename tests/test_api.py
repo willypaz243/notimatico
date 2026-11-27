@@ -10,13 +10,15 @@ from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
 
 from src.agents.advanced.agent import AdvancedAgent
-from src.agents.factory import build_advanced_retriever, build_retriever
+from src.agents.agentic.agent import AgenticAgent
+from src.agents.factory import build_advanced_retriever, build_agentic_graph, build_retriever
 from src.agents.naive.agent import NaiveAgent
-from src.api.app import create_app, get_advanced_agent, get_naive_agent
+from src.api.app import create_app, get_advanced_agent, get_agentic_agent, get_naive_agent
 from src.db.article import Verification
 from src.db.store import ChunkStore
 from tests.advanced.test_advanced_retriever import FirstNCompressor, TokenOverlapSparse
 from tests.advanced.test_agent import RetrieverThatFindsNothing
+from tests.agentic.test_agentic_agent import ScriptedChatModel
 
 ARTICLE_HTML = """
 <html><body>
@@ -65,12 +67,43 @@ def unused_advanced_agent() -> AdvancedAgent:
     return AdvancedAgent(RetrieverThatFindsNothing(), RunnableLambda(FakeLLM()))
 
 
-def make_client(agent: NaiveAgent, advanced_agent: AdvancedAgent | None = None) -> TestClient:
+def make_client(
+    agent: NaiveAgent,
+    advanced_agent: AdvancedAgent | None = None,
+    agentic_agent: AgenticAgent | None = None,
+) -> TestClient:
     """App client wired to the given agents through the dependency overrides."""
     app = create_app()
     app.dependency_overrides[get_naive_agent] = lambda: agent
     app.dependency_overrides[get_advanced_agent] = lambda: advanced_agent or unused_advanced_agent()
+    app.dependency_overrides[get_agentic_agent] = lambda: agentic_agent or unused_agentic_agent()
     return TestClient(app)
+
+
+def make_agentic_agent() -> AgenticAgent:
+    """Agentic agent over one stored chunk, scripted decide-search loop."""
+    client = QdrantClient(":memory:")
+    chunk_store = ChunkStore(client, FakeEmbeddings(), TokenOverlapSparse())
+    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk_store.store([chunk])
+    graph = build_agentic_graph(
+        chunk_store.vector_store.as_retriever(search_kwargs={"k": 5}),
+        ScriptedChatModel(
+            responses=["Action: buscar cierto", "Action: responder", "Es falso segun la fuente."]
+        ),
+        max_searches=2,
+    )
+    return AgenticAgent(graph)
+
+
+def unused_agentic_agent() -> AgenticAgent:
+    """Agentic agent that answers at once, for tests that never call it."""
+    graph = build_agentic_graph(
+        RetrieverThatFindsNothing(),
+        ScriptedChatModel(responses=["Action: responder"]),
+        max_searches=2,
+    )
+    return AgenticAgent(graph)
 
 
 def make_advanced_agent() -> AdvancedAgent:
@@ -104,6 +137,32 @@ def test_ask_advanced_mode_answers_with_matches():
     data = response.json()
     assert data["answer"] == "Es falso segun la fuente."
     assert data["mode"] == "advanced"
+    assert data["matches"][0]["chunk"] == chunk.text
+    assert data["matches"][0]["source"] == {
+        "title": "Titulo de prueba",
+        "verdict": "Falso",
+        "published": "2026-11-18",
+        "url": ARTICLE_URL,
+    }
+
+
+def test_ask_agentic_mode_answers_with_matches():
+    """Given a question in agentic mode, /ask answers with accumulated matches.
+
+    Given the endpoint and an agentic agent whose scripted loop searches
+    once over one stored chunk, when I POST the question with mode
+    "agentic", then it returns the generated answer with the chunk as a
+    match carrying its citation, same response contract as the others.
+    """
+    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    client = make_client(make_agent(), agentic_agent=make_agentic_agent())
+
+    response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "agentic"})
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["answer"] == "Es falso segun la fuente."
+    assert data["mode"] == "agentic"
     assert data["matches"][0]["chunk"] == chunk.text
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",

@@ -14,8 +14,10 @@ from langchain_qdrant import QdrantVectorStore
 from pydantic import BaseModel
 
 from src.agents.advanced.agent import AdvancedAgent
+from src.agents.agentic.agent import AgenticAgent
 from src.agents.factory import (
     build_advanced_retriever,
+    build_agentic_graph,
     build_hybrid_vector_store,
     build_llm,
     build_retriever,
@@ -32,7 +34,7 @@ class AskRequest(BaseModel):
     """Body of the /ask endpoint: the question and the explicit retrieval mode."""
 
     question: str
-    mode: Literal["naive", "advanced"]
+    mode: Literal["naive", "advanced", "agentic"]
 
 
 class MatchResponse(BaseModel):
@@ -46,7 +48,7 @@ class AskResponse(BaseModel):
     """Response of the /ask endpoint, echoing the mode that answered."""
 
     answer: str
-    mode: Literal["naive", "advanced"]
+    mode: Literal["naive", "advanced", "agentic"]
     matches: list[MatchResponse]
 
 
@@ -143,8 +145,31 @@ def get_advanced_agent(
     return AdvancedAgent(hybrid, llm)
 
 
+def get_agentic_agent(
+    store: Annotated[QdrantVectorStore, Depends(get_hybrid_vector_store)],
+    compressor: Annotated[CrossEncoderReranker, Depends(get_rerank_compressor)],
+    llm: Annotated[ChatOpenAI, Depends(get_llm)],
+) -> AgenticAgent:
+    """FastAPI dependency: the Agentic agent, assembled by the dependency system.
+
+    The LangGraph loop decides, searches (the Advanced pipeline is its
+    tool, assembled here with the same hybrid store and reranker) and
+    iterates up to ``agent.max_searches``; tests replace it through
+    ``app.dependency_overrides[get_agentic_agent]``.
+    """
+    tool = build_advanced_retriever(
+        store,
+        compressor,
+        llm,
+        candidates=get_settings().agent.candidates,
+    )
+    graph = build_agentic_graph(tool, llm, max_searches=get_settings().agent.max_searches)
+    return AgenticAgent(graph)
+
+
 NaiveAgentDep = Annotated[NaiveAgent, Depends(get_naive_agent)]
 AdvancedAgentDep = Annotated[AdvancedAgent, Depends(get_advanced_agent)]
+AgenticAgentDep = Annotated[AgenticAgent, Depends(get_agentic_agent)]
 
 
 def create_app() -> FastAPI:
@@ -160,8 +185,10 @@ def create_app() -> FastAPI:
         request: AskRequest,
         naive_agent: NaiveAgentDep,
         advanced_agent: AdvancedAgentDep,
+        agentic_agent: AgenticAgentDep,
     ) -> AskResponse:
-        agent = naive_agent if request.mode == "naive" else advanced_agent
+        agents = {"naive": naive_agent, "advanced": advanced_agent, "agentic": agentic_agent}
+        agent = agents[request.mode]
         result = agent.answer(request.question)
         matches = [MatchResponse(source=m.source, chunk=m.chunk) for m in result.matches]
         return AskResponse(answer=result.answer, mode=request.mode, matches=matches)

@@ -103,6 +103,10 @@
         <input type="radio" name="mode" value="advanced" />
         <span>Avanzado · híbrido + rerank</span>
       </label>
+      <label>
+        <input type="radio" name="mode" value="agentic" />
+        <span>Agentic · decide y busca</span>
+      </label>
     </div>
     <button id="ask">Preguntar</button>
 
@@ -122,6 +126,8 @@
           `<strong>Naive:</strong> ${total} fragmento${total === 1 ? "" : "s"} por similitud semántica (embeddings) sobre Qdrant, en el orden del buscador vectorial.`,
         advanced: (total) =>
           `<strong>Avanzado:</strong> candidatos por similitud semántica <em>y</em> coincidencia léxica (BM25), fusionados sin duplicados y <strong>reordenados por reranking cross-encoder</strong>; estos ${total} fragmento${total === 1 ? "" : "s"} son el top rerankeado.`,
+        agentic: (total) =>
+          `<strong>Agentic:</strong> el agente <strong>decidió qué buscar</strong>, iteró sus búsquedas con el pipeline avanzado como herramienta y respondió con los ${total} fragmento${total === 1 ? "" : "s"} que acumuló.`,
       };
 
       function renderMatch(match, rank, mode) {
@@ -129,7 +135,12 @@
         card.className = "chunk";
         const label = document.createElement("span");
         label.className = "chunk-label";
-        const suffix = mode === "advanced" ? " · ordenado por reranker" : " · orden vectorial";
+        const suffix =
+          mode === "agentic"
+            ? " · encontrado por el agente"
+            : mode === "advanced"
+              ? " · ordenado por reranker"
+              : " · orden vectorial";
         label.textContent = `Fragmento relevante ${rank + 1} de ${matchesEl.dataset.total}${suffix}`;
         const text = document.createElement("div");
         text.className = "chunk-text";

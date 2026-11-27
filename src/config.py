@@ -64,6 +64,7 @@ class AgentConfig(BaseModel):
     top_k: int = 5
     candidates: int = 20
     rerank_model: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+    max_searches: int = 2
 
 
 class Settings(BaseSettings):

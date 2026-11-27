@@ -10,8 +10,12 @@ from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
 from langchain_qdrant import FastEmbedSparse, QdrantVectorStore, RetrievalMode
 from langchain_qdrant.sparse_embeddings import SparseEmbeddings
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 from qdrant_client import QdrantClient
 
+from src.agents.agentic.nodes import AnswerNode, DecideNode, SearchNode
+from src.agents.agentic.state import AgentState
 from src.config import get_settings
 
 
@@ -133,3 +137,36 @@ def build_advanced_retriever(
         include_original=True,
     )
     return ContextualCompressionRetriever(base_compressor=compressor, base_retriever=subqueries)
+
+
+def build_agentic_graph(
+    retriever: BaseRetriever,
+    llm: BaseLanguageModel,
+    max_searches: int = 2,
+) -> CompiledStateGraph:
+    """Assemble the agentic loop as a compiled LangGraph ``StateGraph``.
+
+    ``decide`` asks the model for one ``Action:`` line; while it asks to
+    search, ``buscar`` runs the injected retriever (the Advanced pipeline
+    serves as the tool) and the loop repeats up to ``max_searches``
+    searches; ``answer`` generates from every accumulated chunk.
+    """
+
+    def route_after_decision(state: AgentState) -> str:
+        if state.get("action") and len(state.get("queries", [])) < max_searches:
+            return "buscar"
+        return "answer"
+
+    # ty cannot match langgraph's StateLike bound for a reducer-Annotated
+    # TypedDict; the runtime contract is langgraph's documented schema.
+    graph = StateGraph(AgentState)  # ty: ignore[invalid-argument-type]
+    graph.add_node("decide", DecideNode(llm))
+    graph.add_node("buscar", SearchNode(retriever))
+    graph.add_node("answer", AnswerNode(llm))
+    graph.add_edge(START, "decide")
+    graph.add_conditional_edges(
+        "decide", route_after_decision, {"buscar": "buscar", "answer": "answer"}
+    )
+    graph.add_edge("buscar", "decide")
+    graph.add_edge("answer", END)
+    return graph.compile()

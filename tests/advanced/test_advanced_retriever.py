@@ -37,9 +37,9 @@ def axis(index: int) -> list[float]:
 
 
 VECTORS = {MAESTROS: axis(0), ECONOMIA: axis(1), PAN: axis(2), FUTBOL: axis(3)}
-# Queries keep a fixed ECONOMIA axis; the sub-query used by the MultiQuery
-# tests gets its own axis so each search side ranks deterministically.
-QUERY_AXES = {"seleccion futbol quito": axis(3)}
+# Queries keep a fixed ECONOMIA axis; the sub-queries used by the tests get
+# their own axes so each search side ranks deterministically.
+QUERY_AXES = {"seleccion futbol quito": axis(3), "pan": axis(2)}
 
 
 class MapEmbeddings(Embeddings):
