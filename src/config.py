@@ -44,6 +44,9 @@ class LlmConfig(BaseModel):
 
         Nested fields only read ``COCHA_LLM__API_KEY``; accepting
         ``LLAMACPP_API_KEY`` keeps environments that predate the rename working.
+
+        Returns:
+            The config, with the legacy key applied when it was the only one set.
         """
         if not self.api_key.get_secret_value():
             legacy = os.environ.get("LLAMACPP_API_KEY", "")
@@ -98,5 +101,8 @@ def get_settings() -> Settings:
 
     Called at bootstrap points (app factory, CLI entry, default builders),
     never at module import time.
+
+    Returns:
+        The settings read from the environment and ``.env``.
     """
     return Settings()

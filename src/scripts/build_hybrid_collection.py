@@ -24,7 +24,14 @@ BATCH = 256
 
 
 def dense_vector_of(point) -> list[float]:
-    """Unpack a scrolled point's dense vector (bare list for an unnamed one)."""
+    """Unpack a scrolled point's dense vector (bare list for an unnamed one).
+
+    Args:
+        point: Point returned by a Qdrant scroll.
+
+    Returns:
+        The point's dense vector values.
+    """
     return point.vector[""] if isinstance(point.vector, dict) else point.vector
 
 
@@ -38,6 +45,9 @@ def migrate(client: QdrantClient, source: str, target: str) -> int:
 
     Returns:
         The number of points written to the target collection.
+
+    The sparse vectors come from FastEmbedSparse in langchain-qdrant's own
+    ``SparseVector`` model; ``PointStruct`` needs qdrant_client's native one.
     """
     sparse_embeddings = build_sparse_embeddings()
     size = get_settings().qdrant.vector_size
@@ -62,8 +72,6 @@ def migrate(client: QdrantClient, source: str, target: str) -> int:
         )
         texts = [str((point.payload or {}).get("page_content", "")) for point in points]
         sparse_vectors = sparse_embeddings.embed_documents(texts)
-        # FastEmbedSparse answers with langchain-qdrant's own SparseVector
-        # model; PointStruct needs qdrant_client's native one.
         client.upsert(
             target,
             points=[

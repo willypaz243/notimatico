@@ -37,7 +37,14 @@ class Source(BaseModel):
 
     @classmethod
     def from_metadata(cls, metadata: dict) -> "Source":
-        """Build the citation from a retrieved chunk's metadata."""
+        """Build the citation from a retrieved chunk's metadata.
+
+        Args:
+            metadata: The metadata of a stored chunk.
+
+        Returns:
+            The citation of the article the chunk comes from.
+        """
         return cls(
             title=metadata["title"],
             verdict=metadata["verdict"],
@@ -77,5 +84,12 @@ class Answer:
 
 
 def format_docs(docs: list[Document]) -> str:
-    """Join the retrieved chunks into a single context string."""
+    """Join the retrieved chunks into a single context string.
+
+    Args:
+        docs: The retrieved chunks.
+
+    Returns:
+        The chunk texts separated by blank lines.
+    """
     return "\n\n".join(doc.page_content for doc in docs)

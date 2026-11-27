@@ -14,10 +14,23 @@ class AgenticAgent:
     """
 
     def __init__(self, graph: CompiledStateGraph) -> None:
+        """Bind the agent to a compiled agentic graph.
+
+        Args:
+            graph: Compiled graph from ``build_agentic_graph``.
+        """
         self._graph = graph
 
     def answer(self, question: str) -> Answer:
-        """Return the final answer with the accumulated chunks, once each."""
+        """Run one question through the graph and report its result.
+
+        Args:
+            question: The natural-language question.
+
+        Returns:
+            The final answer with every distinct chunk its searches
+            accumulated and the grade word, if the loop graded it.
+        """
         state = self._graph.invoke(
             {
                 "question": question,

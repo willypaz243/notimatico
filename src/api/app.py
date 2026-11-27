@@ -64,6 +64,9 @@ def get_vector_store() -> QdrantVectorStore:
     """FastAPI dependency: the vector store, built once per process.
 
     Cached with ``lru_cache`` because loading the embedder model is heavy.
+
+    Returns:
+        The vector store of the configured collection.
     """
     return build_vector_store()
 
@@ -75,13 +78,23 @@ def get_retriever(
     """FastAPI dependency: the top-k retriever over the vector store.
 
     Cached with ``lru_cache`` so the settings are read once, not per request.
+
+    Args:
+        store: Vector store injected by FastAPI.
+
+    Returns:
+        The top-k retriever over the store.
     """
     return build_retriever(store)
 
 
 @lru_cache
 def get_llm() -> ChatOpenAI:
-    """FastAPI dependency: the chat model, built once per process."""
+    """FastAPI dependency: the chat model, built once per process.
+
+    Returns:
+        The configured chat model.
+    """
     return build_llm()
 
 
@@ -92,6 +105,13 @@ def get_naive_agent(
     """FastAPI dependency: the Naive agent, assembled by the dependency system.
 
     Tests replace it through ``app.dependency_overrides[get_naive_agent]``.
+
+    Args:
+        retriever: Top-k retriever injected by FastAPI.
+        llm: Chat model injected by FastAPI.
+
+    Returns:
+        The Naive agent composing them.
     """
     return NaiveAgent(retriever, llm)
 
@@ -103,13 +123,20 @@ def get_hybrid_vector_store() -> QdrantVectorStore:
     The collection points carry both vector representations (the scraper
     writes them), so Qdrant fuses both searches per query with reciprocal
     rank fusion; Naive mode keeps using the dense-only store.
+
+    Returns:
+        The hybrid vector store of the configured collection.
     """
     return build_hybrid_vector_store()
 
 
 @lru_cache
 def get_rerank_compressor() -> CrossEncoderReranker:
-    """FastAPI dependency: the cross-encoder reranking compressor from the factory."""
+    """FastAPI dependency: the cross-encoder reranking compressor from the factory.
+
+    Returns:
+        The configured reranking compressor.
+    """
     return build_rerank_compressor()
 
 
@@ -124,6 +151,14 @@ def get_advanced_agent(
     fusion (dense + sparse, reciprocal rank) runs inside Qdrant per query;
     rerank (Compression) lives on top of the sub-query union; tests
     replace it through ``app.dependency_overrides[get_advanced_agent]``.
+
+    Args:
+        store: Hybrid vector store injected by FastAPI.
+        compressor: Reranking compressor injected by FastAPI.
+        llm: Chat model injected by FastAPI.
+
+    Returns:
+        The Advanced agent over the assembled pipeline.
     """
     hybrid = build_advanced_retriever(
         store,
@@ -145,6 +180,14 @@ def get_agentic_agent(
     tool, assembled here with the same hybrid store and reranker) and
     iterates up to ``agent.max_searches``; tests replace it through
     ``app.dependency_overrides[get_agentic_agent]``.
+
+    Args:
+        store: Hybrid vector store injected by FastAPI.
+        compressor: Reranking compressor injected by FastAPI.
+        llm: Chat model injected by FastAPI.
+
+    Returns:
+        The Agentic agent over the assembled graph.
     """
     tool = build_advanced_retriever(
         store,
@@ -176,6 +219,7 @@ def create_app() -> FastAPI:
         advanced_agent: AdvancedAgentDep,
         agentic_agent: AgenticAgentDep,
     ) -> AskResponse:
+        """Answer with the agent selected by the request's mode."""
         agents = {"naive": naive_agent, "advanced": advanced_agent, "agentic": agentic_agent}
         agent = agents[request.mode]
         result = agent.answer(request.question)
@@ -189,10 +233,12 @@ def create_app() -> FastAPI:
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
+        """Report the app is alive."""
         return HealthResponse(status="ok")
 
     @app.get("/")
     def index() -> FileResponse:
+        """Serve the demo page."""
         return FileResponse(STATIC_DIR / "index.html")
 
     return app

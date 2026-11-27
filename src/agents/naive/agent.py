@@ -18,6 +18,7 @@ class RetrievedDocuments(BaseCallbackHandler):
         self.documents: list[Document] = []
 
     def on_retriever_end(self, documents: Sequence[Document], **kwargs) -> None:
+        """Remember the documents the retriever just returned."""
         self.documents = list(documents)
 
 
@@ -29,7 +30,12 @@ class NaiveAgent:
     """
 
     def __init__(self, retriever: BaseRetriever, llm: Runnable) -> None:
+        """Compose the retrieve-and-prompt chain and the generation chain.
 
+        Args:
+            retriever: Retriever finding the most relevant chunks.
+            llm: Chat model generating the answer.
+        """
         self.__context_chain = {
             "context": retriever | format_docs,
             "query": RunnablePassthrough(),
@@ -38,10 +44,12 @@ class NaiveAgent:
 
     @property
     def context_chain(self):
+        """Chain that retrieves the chunks and formats the answer prompt."""
         return self.__context_chain
 
     @property
     def response_chain(self):
+        """Chain that generates the answer text from the prompt."""
         return self.__response_chain
 
     def answer(self, question: str) -> Answer:
@@ -54,6 +62,10 @@ class NaiveAgent:
 
         Args:
             question: The natural-language question.
+
+        Returns:
+            The generated answer with every retrieved chunk and its
+            citation, or the no-match message when nothing was found.
         """
         captured = RetrievedDocuments()
         prompt = self.context_chain.invoke(question, config={"callbacks": [captured]})

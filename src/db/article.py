@@ -50,6 +50,12 @@ class Verification:
         Args:
             html: Raw HTML of the article page.
             url: Canonical URL of the article.
+
+        Returns:
+            The verification with its citation data.
+
+        Raises:
+            ValueError: When the page lacks a required citation element.
         """
         page = BeautifulSoup(html, "html.parser")
         return cls(
@@ -61,7 +67,11 @@ class Verification:
         )
 
     def chunks(self) -> list["Chunk"]:
-        """Split the article text into chunks that carry citation metadata."""
+        """Split the article text into chunks that carry citation metadata.
+
+        Returns:
+            One chunk per non-empty line of the article text.
+        """
         pieces = [line.strip() for line in self.text.splitlines() if line.strip()]
         return [
             Chunk(
@@ -76,18 +86,22 @@ class Verification:
 
     @staticmethod
     def title_of(page: BeautifulSoup) -> str:
+        """The headline of the article page."""
         return text_of(page, "h1.entry-title", strip=True)
 
     @staticmethod
     def text_of(page: BeautifulSoup) -> str:
+        """The body text of the article page."""
         return text_of(page, "div.entry-content", separator="\n")
 
     @staticmethod
     def verdict_of(page: BeautifulSoup) -> str:
+        """The verdict category assigned on the article page."""
         return text_of(page, "ul.cat-links li.meta-category a", strip=True)
 
     @staticmethod
     def published_on(page: BeautifulSoup) -> date:
+        """The publication date shown on the article page."""
         raw = text_of(page, "span.item-metadata.posts-date a", strip=True)
         return datetime.strptime(raw.replace("/", "-"), "%d-%m-%Y").date()
 

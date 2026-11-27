@@ -16,11 +16,25 @@ class AdvancedAgent:
     """
 
     def __init__(self, retriever: BaseRetriever, llm: Runnable) -> None:
+        """Store the retrieval pipeline and compose its generation chain.
+
+        Args:
+            retriever: Hybrid retriever whose rerank orders the chunks.
+            llm: Chat model generating the answer.
+        """
         self._retriever = retriever
         self._answer_chain = llm | StrOutputParser()
 
     def answer(self, question: str) -> Answer:
-        """Return the answer with the reranked matches, best first."""
+        """Return the answer with the reranked matches, best first.
+
+        Args:
+            question: The natural-language question.
+
+        Returns:
+            The generated answer with the reranked chunks and their
+            citations, or the no-match message when nothing was found.
+        """
         documents = self._retriever.invoke(question)
         if not documents:
             return Answer(answer=NO_MATCH_ANSWER)

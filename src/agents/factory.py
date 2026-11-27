@@ -33,6 +33,9 @@ def build_embeddings() -> Embeddings:
 
     The CPU device keeps the embedder from contending with the LLM server
     for GPU memory.
+
+    Returns:
+        The configured dense embedder.
     """
     qdrant = get_settings().qdrant
     return HuggingFaceEmbeddings(
@@ -51,6 +54,9 @@ def build_llm() -> ChatOpenAI:
     while temperature stays above zero. ``reasoning_effort`` budgets the
     local reasoning model: without it the generation is spent mostly on
     thinking, sometimes answering with empty content.
+
+    Returns:
+        The chat model configured for the demo.
     """
     llm = get_settings().llm
     return ChatOpenAI(
@@ -71,7 +77,14 @@ def build_llm() -> ChatOpenAI:
 
 
 def build_retriever(store: QdrantVectorStore) -> BaseRetriever:
-    """Create the top-k retriever over a verification vector store."""
+    """Create the top-k retriever over a verification vector store.
+
+    Args:
+        store: Vector store of verification chunks.
+
+    Returns:
+        A retriever returning the configured ``agent.top_k`` chunks.
+    """
     return store.as_retriever(search_kwargs={"k": get_settings().agent.top_k})
 
 
@@ -81,6 +94,9 @@ def build_rerank_compressor() -> CrossEncoderReranker:
     The HuggingFaceCrossEncoder wrapper loads the model with the CPU device
     on first use, keeping it from contending with the LLM server for GPU
     memory.
+
+    Returns:
+        The configured cross-encoder reranker.
     """
     agent = get_settings().agent
     return CrossEncoderReranker(
@@ -97,12 +113,19 @@ def build_sparse_embeddings() -> SparseEmbeddings:
 
     ``Qdrant/bm25`` lowercases and folds accents when hashing tokens, so
     ``economia`` matches ``economía``; it applies no Spanish stemming.
+
+    Returns:
+        The configured sparse embedder.
     """
     return FastEmbedSparse(model_name=get_settings().qdrant.sparse_model)
 
 
 def build_vector_store() -> QdrantVectorStore:
-    """Create the vector store for the configured Qdrant collection."""
+    """Create the vector store for the configured Qdrant collection.
+
+    Returns:
+        The dense-only vector store.
+    """
     qdrant = get_settings().qdrant
     return QdrantVectorStore(
         QdrantClient(qdrant.url),
@@ -117,6 +140,9 @@ def build_hybrid_vector_store() -> QdrantVectorStore:
     Points must carry both representations (``ChunkStore`` with the sparse
     embedder writes them); Qdrant fuses the two lists per query with
     reciprocal rank fusion, in a single request.
+
+    Returns:
+        The hybrid vector store for the configured collection.
     """
     qdrant = get_settings().qdrant
     return QdrantVectorStore(
@@ -153,6 +179,15 @@ def build_advanced_retriever(
     each is fused inside Qdrant (dense + IDF-modified sparse, reciprocal
     rank) taking ``candidates`` points, and the union of all searches is
     reranked once by the compressor down to its ``top_n``.
+
+    Args:
+        store: Hybrid vector store of verification chunks.
+        compressor: Reranker ordering the candidates by relevance.
+        llm: Chat model writing the sub-queries.
+        candidates: Points fetched from Qdrant per sub-query.
+
+    Returns:
+        One retriever running sub-queries, hybrid fusion and rerank.
     """
     hybrid_retriever = store.as_retriever(search_kwargs={"k": candidates})
     subqueries = MultiQueryRetriever.from_llm(
@@ -178,6 +213,14 @@ def build_agentic_graph(
     to ``max_searches`` searches; ``responder`` generates from every
     accumulated chunk and ``confianza`` grades the result. Node names
     are Spanish because Studio shows them live during the talk.
+
+    Args:
+        retriever: Retriever serving as the graph's search tool.
+        llm: Chat model driving the decisions, the answer and the grade.
+        max_searches: Search budget of the reformulation loop.
+
+    Returns:
+        The compiled graph, invokable with an ``AgentState`` input.
     """
 
     def route_entry(state: AgentState) -> str:

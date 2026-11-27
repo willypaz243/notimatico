@@ -16,6 +16,12 @@ class Scraper:
     """
 
     def __init__(self, session: requests.Session | None = None, base_url: str | None = None):
+        """Prepare the session that fetches the site's pages.
+
+        Args:
+            session: HTTP session; a plain one is created when omitted.
+            base_url: Site to scrape; the configured one is used when omitted.
+        """
         scraper = get_settings().scraper
         self.session = session or requests.Session()
         self.base_url = base_url or scraper.base_url

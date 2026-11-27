@@ -34,6 +34,16 @@ class ChunkStore:
         sparse_embeddings: SparseEmbeddings | None = None,
         settings: Settings | None = None,
     ):
+        """Open the collection (creating it when absent) ready to store chunks.
+
+        Args:
+            client: Qdrant client that holds the collection.
+            embeddings: Dense embedder writing the dense vectors.
+            sparse_embeddings: BM25-style embedder enabling hybrid search;
+                the collection stays dense-only when omitted.
+            settings: Configuration naming the collection; loaded from the
+                environment when omitted.
+        """
         self.client = client
         self.embeddings = embeddings
         self.sparse_embeddings = sparse_embeddings
@@ -42,6 +52,7 @@ class ChunkStore:
         self.vector_store = self._make_vector_store()
 
     def _make_vector_store(self) -> QdrantVectorStore:
+        """The store matching the embedders: hybrid when a sparse one is set."""
         if self.sparse_embeddings is None:
             return QdrantVectorStore(
                 self.client, self.settings.qdrant.collection, embedding=self.embeddings
