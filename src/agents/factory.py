@@ -16,7 +16,14 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from qdrant_client import QdrantClient
 
-from src.agents.agentic.nodes import AnswerNode, DecideNode, GradeNode, SearchNode
+from src.agents.agentic.nodes import (
+    AnswerNode,
+    ContextDecisionNode,
+    DirectAnswerNode,
+    GradeNode,
+    RouteNode,
+    SearchNode,
+)
 from src.agents.agentic.state import AgentState
 from src.config import get_settings
 
@@ -161,33 +168,56 @@ def build_advanced_retriever(
 def build_agentic_graph(
     retriever: BaseRetriever,
     llm: BaseLanguageModel,
-    max_searches: int = 2,
+    max_searches: int = 3,
 ) -> CompiledStateGraph:
-    """Assemble the agentic loop as a compiled LangGraph ``StateGraph``.
+    """Assemble the double-decision agentic loop as a compiled ``StateGraph``.
 
-    ``decide`` asks the model for one ``Action:`` line; while it asks to
-    search, ``buscar`` runs the injected retriever (the Advanced pipeline
-    serves as the tool) and the loop repeats up to ``max_searches``
-    searches; ``answer`` generates from every accumulated chunk.
+    ``decide_buscar`` routes: off-topic questions go to a generic
+    ``responder_directo``; search questions go through ``buscar`` (the
+    injected Advanced pipeline as the tool) into ``decide_contexto``,
+    which reformulates the query while the chunks are insufficient, up
+    to ``max_searches`` searches; ``responder`` generates from every
+    accumulated chunk and ``confianza`` grades the result. Node names
+    are Spanish because Studio shows them live during the talk.
     """
 
-    def route_after_decision(state: AgentState) -> str:
-        if state.get("action") and len(state.get("queries", [])) < max_searches:
+    def route_entry(state: AgentState) -> str:
+        return "buscar" if state.get("action") else "responder_directo"
+
+    def route_after_search(state: AgentState) -> str:
+        if len(state.get("queries", [])) < max_searches:
+            return "decide_contexto"
+        return "responder"
+
+    def route_after_context(state: AgentState) -> str:
+        if state.get("action"):
             return "buscar"
-        return "answer"
+        return "responder"
 
     # ty cannot match langgraph's StateLike bound for a reducer-Annotated
     # TypedDict; the runtime contract is langgraph's documented schema.
     graph = StateGraph(AgentState)  # ty: ignore[invalid-argument-type]
-    graph.add_node("decide", DecideNode(llm))
+    graph.add_node("decide_buscar", RouteNode(llm))
+    graph.add_node("responder_directo", DirectAnswerNode(llm))
     graph.add_node("buscar", SearchNode(retriever))
-    graph.add_node("answer", AnswerNode(llm))
-    graph.add_node("grade", GradeNode(llm))
-    graph.add_edge(START, "decide")
+    graph.add_node("decide_contexto", ContextDecisionNode(llm))
+    graph.add_node("responder", AnswerNode(llm))
+    graph.add_node("confianza", GradeNode(llm))
+    graph.add_edge(START, "decide_buscar")
     graph.add_conditional_edges(
-        "decide", route_after_decision, {"buscar": "buscar", "answer": "answer"}
+        "decide_buscar",
+        route_entry,
+        {"buscar": "buscar", "responder_directo": "responder_directo"},
     )
-    graph.add_edge("buscar", "decide")
-    graph.add_edge("answer", "grade")
-    graph.add_edge("grade", END)
+    graph.add_edge("responder_directo", END)
+    graph.add_conditional_edges(
+        "buscar",
+        route_after_search,
+        {"decide_contexto": "decide_contexto", "responder": "responder"},
+    )
+    graph.add_conditional_edges(
+        "decide_contexto", route_after_context, {"buscar": "buscar", "responder": "responder"}
+    )
+    graph.add_edge("responder", "confianza")
+    graph.add_edge("confianza", END)
     return graph.compile()

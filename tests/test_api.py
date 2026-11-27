@@ -91,12 +91,12 @@ def make_agentic_agent() -> AgenticAgent:
         ScriptedChatModel(
             responses=[
                 "Action: buscar cierto",
-                "Action: responder",
+                "Action: suficiente",
                 "Es falso segun la fuente.",
                 "Confianza: alta",
             ]
         ),
-        max_searches=2,
+        max_searches=3,
     )
     return AgenticAgent(graph)
 
@@ -105,8 +105,8 @@ def unused_agentic_agent() -> AgenticAgent:
     """Agentic agent that answers at once, for tests that never call it."""
     graph = build_agentic_graph(
         RetrieverThatFindsNothing(),
-        ScriptedChatModel(responses=["Action: responder"]),
-        max_searches=2,
+        ScriptedChatModel(responses=["Action: responder", "Respuesta directa."]),
+        max_searches=3,
     )
     return AgenticAgent(graph)
 

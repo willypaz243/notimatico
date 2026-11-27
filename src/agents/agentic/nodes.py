@@ -1,71 +1,83 @@
-"""Graph nodes of the agentic agent: decide, search, answer."""
+"""Graph nodes of the agentic agent: two decisions, search, answer, grade."""
 
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.prompts import PromptTemplate
 from langchain_core.retrievers import BaseRetriever
 from langchain_core.runnables import Runnable
 
+from src.agents.agentic.prompts import DIRECT_PROMPT, GRADE_PROMPT, ROUTE_PROMPT, SUFFICIENCY_PROMPT
 from src.agents.agentic.state import AgentState
 from src.agents.shared import NO_MATCH_ANSWER, PROMPT, format_docs
 
-# The decision is one line the parser obeys; the local 3B model follows a
-# literal two-option format better than a free-form instruction.
-DECISION_PROMPT = PromptTemplate.from_template(
-    """Eres un agente que responde usando verificaciones de hechos.
-
-Pregunta: {question}
-Consultas ya buscadas: {queries}
-Fragmentos encontrados hasta ahora:
-{observations}
-
-Si los fragmentos alcanzan para responder, decide responder.
-Si falta informacion, escribe una consulta nueva para buscar.
-Responde exactamente una linea, una de estas dos opciones:
-Action: buscar <consulta>
-Action: responder"""
-)
-
 ACTION_PREFIX = "action:"
 SEARCH_COMMAND = "buscar"
+REFORMULATE_COMMAND = "reformular"
 
 
-class Decision:
-    """The agent's next move, parsed line by line from the model's output.
+class _CommandParser:
+    """Shared line scanner for the ``Action:`` protocol of the deciders.
 
-    Reasoning preamble before the ``Action:`` line is tolerated; without a
-    usable line the agent answers with what it already has.
+    Reasoning preamble before the line is tolerated; without a usable
+    line the command words after the prefix are simply empty, which the
+    callers read as "no search" / "the context is enough".
     """
 
-    def __init__(self, query: str) -> None:
-        self.query = query  # empty means "answer now"
+    def __init__(self, command: str) -> None:
+        self._command = command
 
-    @classmethod
-    def from_text(cls, text: str) -> "Decision":
-        """Take the command from the first ``Action:`` line found."""
+    def argument(self, text: str) -> str:
+        """The words after the command on the first Action line, if any."""
         for line in text.splitlines():
             stripped = line.strip()
             if not stripped.lower().startswith(ACTION_PREFIX):
                 continue
-            command = stripped[len(ACTION_PREFIX) :].strip()
-            if command.lower().startswith(SEARCH_COMMAND):
-                return cls(command[len(SEARCH_COMMAND) :].strip())
-            return cls("")
-        return cls("")
+            words = stripped[len(ACTION_PREFIX) :].strip()
+            if words.lower().startswith(self._command):
+                return words[len(self._command) :].strip()
+            return ""
+        return ""
 
 
-class DecideNode:
-    """Ask the model for the next move and store its query in the state."""
+class Decision:
+    """The entry router's move parsed from the model's output."""
+
+    def __init__(self, query: str) -> None:
+        self.query = query  # empty means "answer directly"
+
+    @classmethod
+    def from_text(cls, text: str) -> "Decision":
+        return cls(_CommandParser(SEARCH_COMMAND).argument(text))
+
+
+class Sufficiency:
+    """The context grader's reformulation, empty when the chunks suffice."""
+
+    def __init__(self, query: str) -> None:
+        self.query = query  # empty means "enough context"
+
+    @classmethod
+    def from_text(cls, text: str) -> "Sufficiency":
+        return cls(_CommandParser(REFORMULATE_COMMAND).argument(text))
+
+
+class RouteNode:
+    """First decision: search the verifications or answer directly."""
 
     def __init__(self, llm: Runnable) -> None:
         self._chain = llm | StrOutputParser()
 
     def __call__(self, state: AgentState) -> dict:
-        prompt = DECISION_PROMPT.format(
-            question=state["question"],
-            queries=", ".join(state.get("queries", [])) or "ninguna",
-            observations=format_docs(list(state.get("observations", []))) or "ninguno",
-        )
+        prompt = ROUTE_PROMPT.format(question=state["question"])
         return {"action": Decision.from_text(self._chain.invoke(prompt)).query}
+
+
+class DirectAnswerNode:
+    """Generic answer for off-topic questions, with no chunks to cite."""
+
+    def __init__(self, llm: Runnable) -> None:
+        self._chain = llm | StrOutputParser()
+
+    def __call__(self, state: AgentState) -> dict:
+        return {"answer": self._chain.invoke(DIRECT_PROMPT.format(question=state["question"]))}
 
 
 class SearchNode:
@@ -77,6 +89,21 @@ class SearchNode:
     def __call__(self, state: AgentState) -> dict:
         query = state["action"] or state["question"]
         return {"queries": [query], "observations": self._retriever.invoke(query)}
+
+
+class ContextDecisionNode:
+    """Second decision: the chunks support an answer, or reformulate."""
+
+    def __init__(self, llm: Runnable) -> None:
+        self._chain = llm | StrOutputParser()
+
+    def __call__(self, state: AgentState) -> dict:
+        prompt = SUFFICIENCY_PROMPT.format(
+            question=state["question"],
+            queries=", ".join(state.get("queries", [])) or "ninguna",
+            observations=format_docs(list(state.get("observations", []))) or "ninguno",
+        )
+        return {"action": Sufficiency.from_text(self._chain.invoke(prompt)).query}
 
 
 class AnswerNode:
@@ -92,20 +119,6 @@ class AnswerNode:
         prompt = PROMPT.format(context=format_docs(documents), query=state["question"])
         return {"answer": self._chain.invoke(prompt)}
 
-
-# The grade judges only the answer's grounding in the context, so the
-# classifier sees both and picks one of three Spanish words.
-GRADE_PROMPT = PromptTemplate.from_template(
-    """Clasifica la confianza de la respuesta usando solo el contexto.
-La confianza es alta si cada afirmacion de la respuesta aparece en el contexto,
-media si la respuesta solo se apoya en parte del contexto,
-y baja si el contexto no respalda la respuesta.
-Responde solo una palabra: alta, media o baja.
-
-contexto: {context}
-
-respuesta: {answer}"""
-)
 
 GRADE_LEVELS = ("alta", "media", "baja")
 # A classifier that names no level shows caution, never an invented "alta".
