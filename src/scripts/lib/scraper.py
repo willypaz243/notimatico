@@ -1,17 +1,18 @@
-"""Scraper of Bolivia Verifica verification articles."""
+"""Scraper of UMSS news articles through the site's WordPress REST API."""
 
 import requests
-from bs4 import BeautifulSoup
 
 from src.config import get_settings
-from src.db.article import Verification
+from src.db.article import Article
+
+PER_PAGE = 10
 
 
 class Scraper:
-    """Collects verification articles from the listing pages.
+    """Collects news articles from the site's ``posts`` endpoint.
 
     Attributes:
-        session: HTTP session used to fetch the pages.
+        session: HTTP session used to fetch the API pages.
         base_url: Base URL of the site.
     """
 
@@ -27,35 +28,43 @@ class Scraper:
         self.base_url = base_url or scraper.base_url
         self.session.headers["User-Agent"] = scraper.user_agent
 
-    def scrape(self, page_count: int) -> list[Verification]:
-        """Collect verifications from the listing pages.
+    def scrape(self, page_count: int) -> list[Article]:
+        """Collect articles from the paginated posts feed.
 
         Args:
-            page_count: Maximum number of listing pages to scan; stops earlier
-                when a page has no articles.
+            page_count: Maximum number of feed pages to scan; stops earlier
+                when a page has no posts.
 
         Returns:
-            The collected verifications, in listing order, without duplicates.
+            The collected articles, in feed order, without duplicates.
         """
-        verifications: list[Verification] = []
+        categories = self._category_names()
+        articles: list[Article] = []
         seen_urls: set[str] = set()
         for page in range(1, page_count + 1):
-            urls = self._article_urls(page)
-            if not urls:
+            posts = self._posts(page)
+            if not posts:
                 break
-            for url in urls:
-                if url in seen_urls:
+            for post in posts:
+                if post["link"] in seen_urls:
                     continue
-                seen_urls.add(url)
-                verifications.append(self._fetch(url))
-        return verifications
+                seen_urls.add(post["link"])
+                articles.append(Article.from_post(post, self._category_of(post, categories)))
+        return articles
 
-    def _article_urls(self, page: int) -> list[str]:
-        """Extract the article URLs from one listing page."""
-        html = self.session.get(f"{self.base_url}/ultimas-verificaciones/page/{page}/").text
-        soup = BeautifulSoup(html, "html.parser")
-        return [str(link["href"]) for link in soup.select("article h3 a[href]")]
+    def _category_names(self) -> dict[int, str]:
+        """Fetch the id-to-name map of the site's categories once per scrape."""
+        response = self.session.get(f"{self.base_url}/wp-json/wp/v2/categories?per_page=100")
+        return {int(item["id"]): str(item["name"]) for item in response.json()}
 
-    def _fetch(self, url: str) -> Verification:
-        """Parse a verification from its article page."""
-        return Verification.from_html(self.session.get(url).text, url)
+    def _posts(self, page: int) -> list[dict]:
+        """Fetch one page of the posts feed."""
+        response = self.session.get(
+            f"{self.base_url}/wp-json/wp/v2/posts?page={page}&per_page={PER_PAGE}"
+        )
+        return response.json()
+
+    @staticmethod
+    def _category_of(post: dict, categories: dict[int, str]) -> str:
+        """The display name of the post's first category."""
+        return categories.get(post["categories"][0], "Sin categoría")

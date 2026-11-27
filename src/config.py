@@ -10,7 +10,7 @@ class QdrantConfig(BaseModel):
     """Vector store connection and collection layout."""
 
     url: str = "http://localhost:6333"
-    collection: str = "verifications"
+    collection: str = "umss_noticias"
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_device: str = "cpu"
     vector_size: int = 384
@@ -56,9 +56,9 @@ class LlmConfig(BaseModel):
 
 
 class ScraperConfig(BaseModel):
-    """Source site of the verification articles."""
+    """Source site of the news articles."""
 
-    base_url: str = "https://boliviaverifica.bo"
+    base_url: str = "https://www.umss.edu.bo"
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"

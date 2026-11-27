@@ -6,7 +6,7 @@ from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
 from pydantic import BaseModel
 
-NO_MATCH_ANSWER = "No encontré ninguna verificación relevante para tu pregunta."
+NO_MATCH_ANSWER = "No encontré ninguna noticia relevante para tu pregunta."
 
 PROMPT = PromptTemplate.from_template(
     """Responde en español usando solo la información del contexto.
@@ -21,17 +21,17 @@ answer: """
 
 
 class Source(BaseModel):
-    """Citation of the verification a chunk (and its answer) comes from.
+    """Citation of the news article a chunk (and its answer) comes from.
 
     Attributes:
         title: Title of the source article.
-        verdict: Verdict assigned to the article (e.g. "Falso").
+        category: WordPress category of the article (e.g. "Noticias").
         published: Publication date of the article (ISO string).
         url: Canonical URL of the source article.
     """
 
     title: str
-    verdict: str
+    category: str
     published: str
     url: str
 
@@ -47,7 +47,7 @@ class Source(BaseModel):
         """
         return cls(
             title=metadata["title"],
-            verdict=metadata["verdict"],
+            category=metadata["category"],
             published=metadata["published"],
             url=metadata["url"],
         )

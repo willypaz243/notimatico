@@ -81,13 +81,13 @@ def test_offtopic_question_gets_a_direct_answer_without_searching():
     (decide + direct answer; no search, no grading).
     """
     agent, model, counting = make_counting_agent(
-        ["Action: responder", "Hola! Respondo sobre verificaciones de Bolivia Verifica."]
+        ["Action: responder", "Hola! Respondo sobre noticias de la UMSS."]
     )
 
     result = agent.answer("hola")
 
     assert counting.queries == []
-    assert result.answer == "Hola! Respondo sobre verificaciones de Bolivia Verifica."
+    assert result.answer == "Hola! Respondo sobre noticias de la UMSS."
     assert result.matches == []
     assert result.confidence is None
     assert len(model.prompts) == 2

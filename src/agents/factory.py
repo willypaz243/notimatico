@@ -77,10 +77,10 @@ def build_llm() -> ChatOpenAI:
 
 
 def build_retriever(store: QdrantVectorStore) -> BaseRetriever:
-    """Create the top-k retriever over a verification vector store.
+    """Create the top-k retriever over a news vector store.
 
     Args:
-        store: Vector store of verification chunks.
+        store: Vector store of news chunks.
 
     Returns:
         A retriever returning the configured ``agent.top_k`` chunks.
@@ -157,8 +157,8 @@ def build_hybrid_vector_store() -> QdrantVectorStore:
 SUBQUERIES_PROMPT = PromptTemplate(
     input_variables=["question"],
     template=(
-        "Eres un asistente que reformula preguntas para buscar verificaciones "
-        "en una base de datos. Escribe exactamente 2 versiones distintas de la "
+        "Eres un asistente que reformula preguntas para buscar noticias de la "
+        "UMSS en una base de datos. Escribe exactamente 2 versiones distintas de la "
         "pregunta, cada una desde un angulo diferente (sinonimos, la entidad "
         "central), que recuperen los mismos documentos. Responde solo las 2 "
         "versiones, una por linea, sin numeros ni explicaciones. "
@@ -181,7 +181,7 @@ def build_advanced_retriever(
     reranked once by the compressor down to its ``top_n``.
 
     Args:
-        store: Hybrid vector store of verification chunks.
+        store: Hybrid vector store of news chunks.
         compressor: Reranker ordering the candidates by relevance.
         llm: Chat model writing the sub-queries.
         candidates: Points fetched from Qdrant per sub-query.

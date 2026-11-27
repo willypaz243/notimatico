@@ -9,12 +9,12 @@ one flowing block, so they are exempt from the line-length rule.
 from langchain_core.prompts import PromptTemplate
 
 ROUTE_PROMPT = PromptTemplate.from_template(
-    """Eres el coordinador de un agente que responde sobre verificaciones de hechos de Bolivia Verifica.
+    """Eres el coordinador de un agente que responde sobre noticias institucionales de la Universidad Mayor de San Simon (UMSS).
 
 Pregunta: {question}
 
-Si necesitas evidencias de verificaciones para responder con fuentes, decide buscar y formula la mejor consulta de busqueda (usa las palabras y la entidad central de la pregunta).
-Si la pregunta es un saludo, conversacion o conocimiento general que no requiere verificaciones, decide responder directamente.
+Si necesitas evidencias de noticias de la UMSS para responder con fuentes, decide buscar y formula la mejor consulta de busqueda (usa las palabras y la entidad central de la pregunta).
+Si la pregunta es un saludo, conversacion o conocimiento general que no requiere noticias de la UMSS, decide responder directamente.
 Responde exactamente una linea, una de estas dos opciones:
 Action: buscar <consulta>
 Action: responder"""
@@ -22,14 +22,14 @@ Action: responder"""
 
 DIRECT_PROMPT = PromptTemplate.from_template(
     """Responde en espanol, breve y amable, a la pregunta del usuario con tu conocimiento general.
-Eres un asistente de verificaciones de hechos de Bolivia Verifica: si la pregunta esta fuera de las verificaciones, respondes igual y mencionas que tambien puedes responder sobre verificaciones con fuentes.
-No inventes verificaciones, datos ni citas.
+Eres un asistente sobre noticias institucionales de la Universidad Mayor de San Simon (UMSS): si la pregunta esta fuera de las noticias de la UMSS, respondes igual y mencionas que tambien puedes responder sobre noticias de la UMSS con fuentes.
+No inventes noticias, datos ni citas.
 
 pregunta: {question}"""
 )
 
 SUFFICIENCY_PROMPT = PromptTemplate.from_template(
-    """El agente busco verificaciones para responder la pregunta.
+    """El agente busco noticias de la UMSS para responder la pregunta.
 
 Pregunta: {question}
 Consultas usadas: {queries}

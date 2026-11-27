@@ -1,69 +1,69 @@
-"""Domain model for Bolivia Verifica verifications and their text chunks."""
+"""Domain model for UMSS news articles and their text chunks."""
 
+import html as html_lib
 from dataclasses import dataclass
 from datetime import date, datetime
 
 from bs4 import BeautifulSoup
 
+NOISE_TAGS = ("script", "style", "form", "iframe", "figure", "figcaption", "button")
+
 
 @dataclass
 class Chunk:
-    """A piece of a verification's text carrying its citation metadata.
+    """A piece of an article's text carrying its citation metadata.
 
     Attributes:
         text: The chunk's text content.
         title: Title of the source article.
-        verdict: Verdict assigned to the article (e.g. "Falso").
+        category: WordPress category of the article (e.g. "Noticias").
         published: Publication date of the article.
         url: Canonical URL of the source article.
     """
 
     text: str
     title: str
-    verdict: str
+    category: str
     published: date
     url: str
 
 
 @dataclass
-class Verification:
-    """A single Bolivia Verifica verification with its citation data.
+class Article:
+    """A single UMSS news article with its citation data.
 
     Attributes:
-        title: Title of the verification article.
+        title: Title of the news article.
         text: Full text content of the article.
-        verdict: Verdict assigned to the article (e.g. "Falso").
+        category: WordPress category of the article (e.g. "Noticias").
         published: Publication date of the article.
         url: Canonical URL of the article.
     """
 
     title: str
     text: str
-    verdict: str
+    category: str
     published: date
     url: str
 
     @classmethod
-    def from_html(cls, html: str, url: str) -> "Verification":
-        """Parse a verification from its article HTML page.
+    def from_post(cls, post: dict, category: str) -> "Article":
+        """Parse an article from a WordPress REST ``posts`` payload.
 
         Args:
-            html: Raw HTML of the article page.
-            url: Canonical URL of the article.
+            post: One item of the ``/wp-json/wp/v2/posts`` response.
+            category: Display name of the post's first category.
 
         Returns:
-            The verification with its citation data.
-
-        Raises:
-            ValueError: When the page lacks a required citation element.
+            The article with its citation data.
         """
-        page = BeautifulSoup(html, "html.parser")
+        body = cls.text_of(post["content"]["rendered"])
         return cls(
-            title=cls.title_of(page),
-            text=cls.text_of(page),
-            verdict=cls.verdict_of(page),
-            published=cls.published_on(page),
-            url=url,
+            title=html_lib.unescape(post["title"]["rendered"]).strip(),
+            text=body,
+            category=category,
+            published=datetime.fromisoformat(post["date"]).date(),
+            url=post["link"],
         )
 
     def chunks(self) -> list["Chunk"]:
@@ -77,7 +77,7 @@ class Verification:
             Chunk(
                 text=piece,
                 title=self.title,
-                verdict=self.verdict,
+                category=self.category,
                 published=self.published,
                 url=self.url,
             )
@@ -85,43 +85,17 @@ class Verification:
         ]
 
     @staticmethod
-    def title_of(page: BeautifulSoup) -> str:
-        """The headline of the article page."""
-        return text_of(page, "h1.entry-title", strip=True)
+    def text_of(content_html: str) -> str:
+        """The readable text of a post's rendered HTML body.
 
-    @staticmethod
-    def text_of(page: BeautifulSoup) -> str:
-        """The body text of the article page."""
-        return text_of(page, "div.entry-content", separator="\n")
+        Args:
+            content_html: The ``content.rendered`` HTML of the post.
 
-    @staticmethod
-    def verdict_of(page: BeautifulSoup) -> str:
-        """The verdict category assigned on the article page."""
-        return text_of(page, "ul.cat-links li.meta-category a", strip=True)
-
-    @staticmethod
-    def published_on(page: BeautifulSoup) -> date:
-        """The publication date shown on the article page."""
-        raw = text_of(page, "span.item-metadata.posts-date a", strip=True)
-        return datetime.strptime(raw.replace("/", "-"), "%d-%m-%Y").date()
-
-
-def text_of(page: BeautifulSoup, selector: str, separator: str = "", strip: bool = False) -> str:
-    """Extract the text of the first element matching a selector.
-
-    Args:
-        page: Parsed article page.
-        selector: CSS selector of the element to extract.
-        separator: String inserted between nested text fragments.
-        strip: Whether to strip whitespace from the extracted text.
-
-    Returns:
-        The extracted text.
-
-    Raises:
-        ValueError: When no element matches the selector.
-    """
-    tag = page.select_one(selector)
-    if tag is None:
-        raise ValueError(f"Element not found: {selector}")
-    return tag.get_text(separator, strip=strip)
+        Returns:
+            The body text, one line per text block, with markup and
+            embeds (scripts, forms, figures) removed.
+        """
+        page = BeautifulSoup(content_html, "html.parser")
+        for tag in page(list(NOISE_TAGS)):
+            tag.decompose()
+        return page.get_text(separator="\n", strip=True)

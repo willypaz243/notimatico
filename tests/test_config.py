@@ -10,10 +10,10 @@ def test_defaults_are_available_without_environment(monkeypatch):
     # _env_file=None: the defaults in code, whatever the local .env sets.
     settings = Settings(_env_file=None)
 
-    assert settings.qdrant.collection == "verifications"
+    assert settings.qdrant.collection == "umss_noticias"
     assert settings.llm.model == "swift-1.5-iq3_xxs"
     assert settings.agent.top_k == 5
-    assert settings.scraper.base_url == "https://boliviaverifica.bo"
+    assert settings.scraper.base_url == "https://www.umss.edu.bo"
 
 
 def test_nested_environment_variable_overrides_default(monkeypatch):

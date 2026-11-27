@@ -14,21 +14,20 @@ from src.agents.agentic.agent import AgenticAgent
 from src.agents.factory import build_advanced_retriever, build_agentic_graph, build_retriever
 from src.agents.naive.agent import NaiveAgent
 from src.api.app import create_app, get_advanced_agent, get_agentic_agent, get_naive_agent
-from src.db.article import Verification
+from src.db.article import Article
 from src.db.store import ChunkStore
 from tests.advanced.test_advanced_retriever import FirstNCompressor, TokenOverlapSparse
 from tests.advanced.test_agent import RetrieverThatFindsNothing
 from tests.agentic.test_agentic_agent import ScriptedChatModel
 
-ARTICLE_HTML = """
-<html><body>
-<h1 class="entry-title">Titulo de prueba</h1>
-<ul class="cat-links"><li class="meta-category"><a href="/category/falso/">Falso</a></li></ul>
-<span class="item-metadata posts-date"><a href="/2026/11/18/">18-11-2026</a></span>
-<div class="entry-content"><p>Primera linea.</p><p>Segunda linea.</p></div>
-</body></html>
-"""
-ARTICLE_URL = "https://boliviaverifica.bo/2026/11/18/titulo-de-prueba/"
+ARTICLE_POST = {
+    "title": {"rendered": "Titulo de prueba"},
+    "content": {"rendered": "<p>Primera linea.</p><p>Segunda linea.</p>"},
+    "date": "2026-11-18T09:00:00",
+    "link": "https://www.umss.edu.bo/titulo-de-prueba/",
+    "categories": [4],
+}
+ARTICLE_URL = "https://www.umss.edu.bo/titulo-de-prueba/"
 
 
 class FakeEmbeddings(Embeddings):
@@ -45,13 +44,13 @@ class FakeLLM:
     """Returns a fixed answer without calling a server."""
 
     def __call__(self, prompt: Any) -> AIMessage:
-        return AIMessage(content="Es falso segun la fuente.")
+        return AIMessage(content="La fuente lo confirma.")
 
 
 def make_agent() -> NaiveAgent:
     client = QdrantClient(":memory:")
     chunk_store = ChunkStore(client, FakeEmbeddings())
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     chunk_store.store([chunk])
     return NaiveAgent(build_retriever(chunk_store.vector_store), RunnableLambda(FakeLLM()))
 
@@ -84,7 +83,7 @@ def make_agentic_agent() -> AgenticAgent:
     """Agentic agent over one stored chunk, scripted decide-search loop."""
     client = QdrantClient(":memory:")
     chunk_store = ChunkStore(client, FakeEmbeddings(), TokenOverlapSparse())
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     chunk_store.store([chunk])
     graph = build_agentic_graph(
         chunk_store.vector_store.as_retriever(search_kwargs={"k": 5}),
@@ -92,7 +91,7 @@ def make_agentic_agent() -> AgenticAgent:
             responses=[
                 "Action: buscar cierto",
                 "Action: suficiente",
-                "Es falso segun la fuente.",
+                "La fuente lo confirma.",
                 "Confianza: alta",
             ]
         ),
@@ -115,7 +114,7 @@ def make_advanced_agent() -> AdvancedAgent:
     """Advanced agent over a hybrid collection holding one stored chunk."""
     client = QdrantClient(":memory:")
     chunk_store = ChunkStore(client, FakeEmbeddings(), TokenOverlapSparse())
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     chunk_store.store([chunk])
     hybrid = build_advanced_retriever(
         chunk_store.vector_store,
@@ -133,20 +132,20 @@ def test_ask_advanced_mode_answers_with_matches():
     answer with the chunk as a match carrying its citation, same response
     contract as naive.
     """
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     client = make_client(make_agent(), make_advanced_agent())
 
     response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "advanced"})
 
     assert response.status_code == 200
     data = response.json()
-    assert data["answer"] == "Es falso segun la fuente."
+    assert data["answer"] == "La fuente lo confirma."
     assert data["mode"] == "advanced"
     assert data["confidence"] is None
     assert data["matches"][0]["chunk"] == chunk.text
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
-        "verdict": "Falso",
+        "category": "Noticias",
         "published": "2026-11-18",
         "url": ARTICLE_URL,
     }
@@ -160,20 +159,20 @@ def test_ask_agentic_mode_answers_with_matches():
     "agentic", then it returns the generated answer with the chunk as a
     match carrying its citation, same response contract as the others.
     """
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     client = make_client(make_agent(), agentic_agent=make_agentic_agent())
 
     response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "agentic"})
 
     assert response.status_code == 200
     data = response.json()
-    assert data["answer"] == "Es falso segun la fuente."
+    assert data["answer"] == "La fuente lo confirma."
     assert data["mode"] == "agentic"
     assert data["confidence"] == "alta"
     assert data["matches"][0]["chunk"] == chunk.text
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
-        "verdict": "Falso",
+        "category": "Noticias",
         "published": "2026-11-18",
         "url": ARTICLE_URL,
     }
@@ -215,7 +214,7 @@ def test_ask_naive_mode_answers_with_matches():
     Given the Naive endpoint, when I POST a question with mode "naive",
     then it returns the generated answer together with the matches
     ordered by relevance, the first one citing the source (title,
-    verdict, published and url).
+    category, published and url).
     """
     client = make_client(make_agent())
 
@@ -223,12 +222,12 @@ def test_ask_naive_mode_answers_with_matches():
 
     assert response.status_code == 200
     data = response.json()
-    assert data["answer"] == "Es falso segun la fuente."
+    assert data["answer"] == "La fuente lo confirma."
     assert data["mode"] == "naive"
     assert data["confidence"] is None
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
-        "verdict": "Falso",
+        "category": "Noticias",
         "published": "2026-11-18",
         "url": ARTICLE_URL,
     }
@@ -257,7 +256,7 @@ def test_ask_returns_chunk_with_source():
     chunk, then the first match carries the exact chunk text alongside the
     answer.
     """
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     client = make_client(make_agent())
 
     response = client.post("/ask", json={"question": "¿Es cierto?", "mode": "naive"})

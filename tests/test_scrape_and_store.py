@@ -1,4 +1,5 @@
 import io
+import json
 from contextlib import redirect_stdout
 
 import pytest
@@ -8,43 +9,38 @@ from qdrant_client import QdrantClient
 from src.db.store import ChunkStore
 from src.scripts import scrape_and_store
 
-ARTICLE_A = """
-<html><body>
-<h1 class="entry-title">Primera verificacion</h1>
-<ul class="cat-links"><li class="meta-category"><a href="/category/falso/">Falso</a></li></ul>
-<span class="item-metadata posts-date"><a href="/2026/11/18/">18-11-2026</a></span>
-<div class="entry-content"><p>Texto A uno.</p><p>Texto A dos.</p></div>
-</body></html>
-"""
+BASE_URL = "https://www.umss.edu.bo"
 
-ARTICLE_B = """
-<html><body>
-<h1 class="entry-title">Segunda verificacion</h1>
-<ul class="cat-links">
-<li class="meta-category"><a href="/category/verdadero/">Verdadero</a></li>
-</ul>
-<span class="item-metadata posts-date"><a href="/2026/11/17/">17-11-2026</a></span>
-<div class="entry-content"><p>Texto B uno.</p><p>Texto B dos.</p></div>
-</body></html>
-"""
+CATEGORIES_JSON = json.dumps([{"id": 4, "name": "Noticias"}, {"id": 9, "name": "Comunicados"}])
 
-LISTING_PAGE_1 = """
-<html><body>
-<article>
-<h3><a href="https://boliviaverifica.bo/primera-verificacion/">Primera verificacion</a></h3>
-</article>
-<article>
-<h3><a href="https://boliviaverifica.bo/segunda-verificacion/">Segunda verificacion</a></h3>
-</article>
-</body></html>
-"""
+POSTS_PAGE_1 = json.dumps(
+    [
+        {
+            "title": {"rendered": "Primera noticia"},
+            "content": {"rendered": "<p>Texto A uno.</p><p>Texto A dos.</p>"},
+            "date": "2026-11-18T09:00:00",
+            "link": "https://www.umss.edu.bo/primera-noticia/",
+            "categories": [4],
+        },
+        {
+            "title": {"rendered": "Segunda noticia"},
+            "content": {"rendered": "<p>Texto B uno.</p><p>Texto B dos.</p>"},
+            "date": "2026-11-17T09:00:00",
+            "link": "https://www.umss.edu.bo/segunda-noticia/",
+            "categories": [9],
+        },
+    ]
+)
 
-EMPTY_PAGE = "<html><body></body></html>"
+EMPTY_PAGE = "[]"
 
 
 class FakeResponse:
     def __init__(self, text: str):
         self.text = text
+
+    def json(self):
+        return json.loads(self.text)
 
 
 class FakeSession:
@@ -60,10 +56,9 @@ class FakeSession:
 def session():
     return FakeSession(
         {
-            "https://boliviaverifica.bo/ultimas-verificaciones/page/1/": LISTING_PAGE_1,
-            "https://boliviaverifica.bo/ultimas-verificaciones/page/2/": EMPTY_PAGE,
-            "https://boliviaverifica.bo/primera-verificacion/": ARTICLE_A,
-            "https://boliviaverifica.bo/segunda-verificacion/": ARTICLE_B,
+            f"{BASE_URL}/wp-json/wp/v2/categories?per_page=100": CATEGORIES_JSON,
+            f"{BASE_URL}/wp-json/wp/v2/posts?page=1&per_page=10": POSTS_PAGE_1,
+            f"{BASE_URL}/wp-json/wp/v2/posts?page=2&per_page=10": EMPTY_PAGE,
         }
     )
 
@@ -86,9 +81,9 @@ class FakeEmbeddings(Embeddings):
 def test_run_collect_store_prints_summary(session, client):
     """Running collect and store over a two-article corpus prints the summary.
 
-    Given a listing with two articles (the second page empty), run()
+    Given a REST feed with two articles (the second page empty), run()
     collects both articles, stores their four chunks and prints a summary
-    reporting 2 verifications and 4 chunks.
+    reporting 2 noticias and 4 chunks.
     """
     buffer = io.StringIO()
     store = ChunkStore(client, FakeEmbeddings())
@@ -97,5 +92,5 @@ def test_run_collect_store_prints_summary(session, client):
         scrape_and_store.run(page_count=2, store=store, session=session)
 
     output = buffer.getvalue()
-    assert "2 verificaciones" in output
+    assert "2 noticias" in output
     assert "4 chunks" in output

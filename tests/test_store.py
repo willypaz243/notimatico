@@ -2,19 +2,18 @@ import pytest
 from langchain_core.embeddings import Embeddings
 from qdrant_client import QdrantClient
 
-from src.db.article import Verification
+from src.db.article import Article
 from src.db.store import ChunkStore
 
-ARTICLE_HTML = """
-<html><body>
-<h1 class="entry-title">Titulo de prueba</h1>
-<ul class="cat-links"><li class="meta-category"><a href="/category/falso/">Falso</a></li></ul>
-<span class="item-metadata posts-date"><a href="/2026/11/18/">18-11-2026</a></span>
-<div class="entry-content"><p>Primera linea.</p><p>Segunda linea.</p></div>
-</body></html>
-"""
+ARTICLE_POST = {
+    "title": {"rendered": "Titulo de prueba"},
+    "content": {"rendered": "<p>Primera linea.</p><p>Segunda linea.</p>"},
+    "date": "2026-11-18T09:00:00",
+    "link": "https://www.umss.edu.bo/titulo-de-prueba/",
+    "categories": [4],
+}
 
-ARTICLE_URL = "https://boliviaverifica.bo/2026/11/18/titulo-de-prueba/"
+ARTICLE_URL = "https://www.umss.edu.bo/titulo-de-prueba/"
 
 
 class FakeEmbeddings(Embeddings):
@@ -34,7 +33,7 @@ def store():
 
 @pytest.fixture
 def chunks():
-    return Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()
+    return Article.from_post(ARTICLE_POST, category="Noticias").chunks()
 
 
 def test_store_chunks_is_idempotent_by_url(store, chunks):

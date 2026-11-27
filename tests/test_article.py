@@ -1,39 +1,40 @@
 from datetime import date
 
-from src.db.article import Verification
+from src.db.article import Article
 
-ARTICLE_TITLE = (
-    "Documentos de registro de una cuenta de García Linera en el Banco del Vaticano son falsos"
-)
+ARTICLE_TITLE = "La UMSS inaugura el Centro de Biotecnolog\u00eda \u2013 Cobija"
 
-ARTICLE_HTML = f"""
-<html><body>
-<h1 class="entry-title">{ARTICLE_TITLE}</h1>
-<ul class="cat-links"><li class="meta-category"><a href="/category/falso/">Falso</a></li></ul>
-<span class="item-metadata posts-date"><a href="/2026/11/18/">18-11-2026</a></span>
-<div class="entry-content"><p>El documento no existe.</p>
-<p>La revisión de los registros lo confirma.</p></div>
-</body></html>
-"""
+ARTICLE_POST = {
+    "title": {"rendered": "La UMSS inaugura el Centro de Biotecnolog&#237;a &#8211; Cobija"},
+    "content": {
+        "rendered": (
+            "<p>El centro opera desde Cobija.</p>\n<p>Los estudiantes usan los laboratorios.</p>"
+        )
+    },
+    "date": "2026-11-18T09:29:06",
+    "link": "https://www.umss.edu.bo/la-umss-inaugura-el-centro-de-biotecnologia-cobija/",
+    "categories": [4],
+}
 
-ARTICLE_URL = "https://boliviaverifica.bo/2026/11/18/garcia-linera-vaticano/"
+ARTICLE_URL = "https://www.umss.edu.bo/la-umss-inaugura-el-centro-de-biotecnologia-cobija/"
 
 
-def test_parses_article_into_verification():
-    """Parsing an article page yields a Verification with its citation fields.
+def test_parses_post_into_article():
+    """Parsing a WordPress REST post yields an Article with its citation fields.
 
-    Given an article page with a title, a verdict category, a publication
-    date and body content, Verification.from_html returns a Verification
-    whose title, verdict and publication date match the page, whose URL is
-    the one passed in, and whose text contains the body content.
+    Given a post payload with an HTML-escaped title, body content, a
+    publication date and a link, Article.from_post returns an Article whose
+    title is unescaped, whose category is the one passed in, whose
+    publication date matches the post date, whose URL is the post link, and
+    whose text contains the body content.
     """
-    verification = Verification.from_html(ARTICLE_HTML, ARTICLE_URL)
+    article = Article.from_post(ARTICLE_POST, category="Noticias")
 
-    assert verification.title == ARTICLE_TITLE
-    assert verification.verdict == "Falso"
-    assert verification.published == date(2026, 11, 18)
-    assert verification.url == ARTICLE_URL
-    assert "El documento no existe." in verification.text
+    assert article.title == ARTICLE_TITLE
+    assert article.category == "Noticias"
+    assert article.published == date(2026, 11, 18)
+    assert article.url == ARTICLE_URL
+    assert "El centro opera desde Cobija." in article.text
 
 
 def test_chunks_carry_metadata():
@@ -41,18 +42,18 @@ def test_chunks_carry_metadata():
 
     Given an article whose body has two paragraphs, chunks() returns one
     chunk per paragraph, and every chunk repeats the article's title,
-    verdict, publication date and URL so it can be cited on its own.
+    category, publication date and URL so it can be cited on its own.
     """
-    verification = Verification.from_html(ARTICLE_HTML, ARTICLE_URL)
+    article = Article.from_post(ARTICLE_POST, category="Noticias")
 
-    chunks = verification.chunks()
+    chunks = article.chunks()
 
     assert [chunk.text for chunk in chunks] == [
-        "El documento no existe.",
-        "La revisión de los registros lo confirma.",
+        "El centro opera desde Cobija.",
+        "Los estudiantes usan los laboratorios.",
     ]
     for chunk in chunks:
-        assert chunk.title == verification.title
-        assert chunk.verdict == "Falso"
+        assert chunk.title == article.title
+        assert chunk.category == "Noticias"
         assert chunk.published == date(2026, 11, 18)
         assert chunk.url == ARTICLE_URL

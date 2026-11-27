@@ -9,18 +9,17 @@ from qdrant_client import QdrantClient
 
 from src.agents.factory import build_retriever
 from src.agents.naive.agent import NO_MATCH_ANSWER, NaiveAgent
-from src.db.article import Verification
+from src.db.article import Article
 from src.db.store import ChunkStore
 
-ARTICLE_HTML = """
-<html><body>
-<h1 class="entry-title">Titulo de prueba</h1>
-<ul class="cat-links"><li class="meta-category"><a href="/category/falso/">Falso</a></li></ul>
-<span class="item-metadata posts-date"><a href="/2026/11/18/">18-11-2026</a></span>
-<div class="entry-content"><p>Primera linea.</p><p>Segunda linea.</p></div>
-</body></html>
-"""
-ARTICLE_URL = "https://boliviaverifica.bo/2026/11/18/titulo-de-prueba/"
+ARTICLE_POST = {
+    "title": {"rendered": "Titulo de prueba"},
+    "content": {"rendered": "<p>Primera linea.</p><p>Segunda linea.</p>"},
+    "date": "2026-11-18T09:00:00",
+    "link": "https://www.umss.edu.bo/titulo-de-prueba/",
+    "categories": [4],
+}
+ARTICLE_URL = "https://www.umss.edu.bo/titulo-de-prueba/"
 
 
 class FakeEmbeddings(Embeddings):
@@ -52,7 +51,7 @@ def make_agent(embeddings: FakeEmbeddings, llm: FakeLLM) -> NaiveAgent:
     """Agent over a collection holding one stored chunk."""
     client = QdrantClient(":memory:")
     chunk_store = ChunkStore(client, embeddings)
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     chunk_store.store([chunk])
     return NaiveAgent(build_retriever(chunk_store.vector_store), RunnableLambda(llm))
 
@@ -70,9 +69,9 @@ def test_answers_with_source():
     Given a collection holding one chunk, when the agent answers a
     question, then it embeds the question, stuffs the chunk text into
     the LLM prompt, and returns the LLM's answer together with the
-    chunk's citation (title, verdict, published and url).
+    chunk's citation (title, category, published and url).
     """
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     embeddings, llm = FakeEmbeddings(), FakeLLM()
 
     result = make_agent(embeddings, llm).answer("¿Es cierto?")
@@ -80,7 +79,7 @@ def test_answers_with_source():
     assert result.answer == "Es falso."
     assert len(result.matches) == 1
     assert result.matches[0].source.title == chunk.title
-    assert result.matches[0].source.verdict == chunk.verdict
+    assert result.matches[0].source.category == chunk.category
     assert result.matches[0].source.published == chunk.published.isoformat()
     assert result.matches[0].source.url == chunk.url
     # The retriever runs once inside the chain: the question is embedded once.
@@ -98,7 +97,7 @@ def test_answer_includes_the_retrieved_chunk():
     question, then the first match carries the exact text of the chunk
     it was grounded on.
     """
-    chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
+    chunk = Article.from_post(ARTICLE_POST, category="Noticias").chunks()[0]
     embeddings, llm = FakeEmbeddings(), FakeLLM()
 
     result = make_agent(embeddings, llm).answer("¿Es cierto?")

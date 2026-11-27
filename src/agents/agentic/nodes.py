@@ -94,7 +94,7 @@ class Sufficiency:
 
 
 class RouteNode:
-    """First decision: search the verifications or answer directly."""
+    """First decision: search the news or answer directly."""
 
     def __init__(self, llm: Runnable) -> None:
         self._chain = llm | StrOutputParser()

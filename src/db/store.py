@@ -1,4 +1,4 @@
-"""Storage of verification chunks in Qdrant."""
+"""Storage of news article chunks in Qdrant."""
 
 import uuid
 
@@ -14,7 +14,7 @@ from src.db.article import Chunk
 
 
 class ChunkStore:
-    """Stores verification chunks in a Qdrant collection.
+    """Stores article chunks in a Qdrant collection.
 
     The client and the embedders are injected, built by the entry points.
     With a sparse embedder the collection gains a BM25-style sparse vector
@@ -80,7 +80,7 @@ class ChunkStore:
                 page_content=chunk.text,
                 metadata={
                     "title": chunk.title,
-                    "verdict": chunk.verdict,
+                    "category": chunk.category,
                     "published": chunk.published.isoformat(),
                     "url": chunk.url,
                 },

@@ -112,8 +112,8 @@
     </style>
   </head>
   <body>
-    <h1>¿Qué verificación buscas?</h1>
-    <textarea id="question" placeholder="Ej: ¿Es cierto que…?"></textarea>
+    <h1>¿Qué noticia de la UMSS buscas?</h1>
+    <textarea id="question" placeholder="Ej: ¿Qué carreras están acreditadas?"></textarea>
     <div class="modes">
       <label>
         <input type="radio" name="mode" value="naive" checked />
@@ -167,7 +167,7 @@
         text.textContent = match.chunk;
         const source = document.createElement("div");
         source.className = "source";
-        source.textContent = `Fuente: ${match.source.title} · ${match.source.verdict} · ${match.source.published} — `;
+        source.textContent = `Fuente: ${match.source.title} · ${match.source.category} · ${match.source.published} — `;
         const link = document.createElement("a");
         link.href = match.source.url;
         link.target = "_blank";

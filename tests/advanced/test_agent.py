@@ -12,21 +12,21 @@ from src.agents.advanced.agent import AdvancedAgent
 from src.agents.shared import NO_MATCH_ANSWER
 
 LEXICAL_CHUNK = Document(
-    page_content="Los maestros protestaron durante el gobierno de Evo Morales.",
+    page_content="Los maestros universitarios protestaron en Cochabamba.",
     metadata={
-        "title": "Es falso que los maestros no protestaron",
-        "verdict": "Falso",
+        "title": "Los maestros universitarios protestaron en Cochabamba",
+        "category": "Noticias",
         "published": "2026-11-18",
-        "url": "https://boliviaverifica.bo/maestros/",
+        "url": "https://www.umss.edu.bo/maestros/",
     },
 )
 OTHER_CHUNK = Document(
-    page_content="Una verificación sobre la economía nacional.",
+    page_content="Una noticia sobre la economía nacional.",
     metadata={
         "title": "Economía",
-        "verdict": "Verdadero",
+        "category": "Noticias",
         "published": "2026-11-17",
-        "url": "https://boliviaverifica.bo/economia/",
+        "url": "https://www.umss.edu.bo/economia/",
     },
 )
 

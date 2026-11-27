@@ -12,21 +12,20 @@ from langchain_qdrant.sparse_embeddings import SparseEmbeddings, SparseVector
 from qdrant_client import QdrantClient
 
 from src.agents.factory import build_advanced_retriever
-from src.db.article import Verification
+from src.db.article import Article
 from src.db.store import ChunkStore
 
 MAESTROS = "Los maestros protestaron durante el gobierno de Evo Morales."
-ECONOMIA = "Una verificación sobre la economía nacional."
+ECONOMIA = "Una noticia sobre la economía nacional."
 PAN = "El precio del pan subió en los mercados de La Paz."
 FUTBOL = "La selección ganó el partido de fútbol en Quito."
-ARTICLE_HTML = """
-<html><body>
-<h1 class="entry-title">Titulo de prueba</h1>
-<ul class="cat-links"><li class="meta-category"><a href="/category/falso/">Falso</a></li></ul>
-<span class="item-metadata posts-date"><a href="/2026-11-18/">18-11-2026</a></span>
-<div class="entry-content"><p>{text}</p></div>
-</body></html>
-"""
+ARTICLE_POST = {
+    "title": {"rendered": "Titulo de prueba"},
+    "content": {"rendered": "<p>{text}</p>"},
+    "date": "2026-11-18T09:00:00",
+    "link": "https://www.umss.edu.bo/chunk-{index}/",
+    "categories": [4],
+}
 
 
 # Each chunk gets its own axis in the configured 384-d space; the query
@@ -71,9 +70,8 @@ def make_store() -> QdrantVectorStore:
     """In-memory hybrid collection holding the four chunks above."""
     chunk_store = ChunkStore(QdrantClient(":memory:"), MapEmbeddings(), TokenOverlapSparse())
     for index, text in enumerate([MAESTROS, ECONOMIA, PAN, FUTBOL]):
-        html = ARTICLE_HTML.format(text=text)
-        url = f"https://boliviaverifica.bo/chunk-{index}/"
-        chunk_store.store(Verification.from_html(html, url).chunks())
+        post = dict(ARTICLE_POST, content={"rendered": f"<p>{text}</p>"}, link=f"https://www.umss.edu.bo/chunk-{index}/")
+        chunk_store.store(Article.from_post(post, category="Noticias").chunks())
     return chunk_store.vector_store
 
 
