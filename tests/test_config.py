@@ -26,4 +26,6 @@ def test_legacy_llm_api_key_variable_is_accepted(monkeypatch):
     monkeypatch.delenv("COCHA_LLM__API_KEY", raising=False)
     monkeypatch.setenv("LLAMACPP_API_KEY", "legacy-secret")
 
-    assert get_settings().llm.api_key.get_secret_value() == "legacy-secret"
+    settings = Settings(_env_file=None)
+
+    assert settings.llm.api_key.get_secret_value() == "legacy-secret"

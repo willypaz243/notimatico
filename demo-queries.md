@@ -2,6 +2,9 @@
 
 Corpus: colección `umss_noticias` (150 noticias / 2864 chunks, extraídas el 27/11/2026).
 Modos disponibles en `POST /ask`: `naive`, `advanced`, `agentic`.
+Modelo actual: `lfm3:cpu` (1.7B) servido por Ollama en `http://localhost:11434/v1`,
+con `reasoning_effort=low` (sin ese razonamiento responde "No tengo información" aunque
+el contexto sí contenga la respuesta).
 
 ## Cómo reproducir
 
