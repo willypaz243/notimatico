@@ -50,6 +50,7 @@ class AskResponse(BaseModel):
     answer: str
     mode: Literal["naive", "advanced", "agentic"]
     matches: list[MatchResponse]
+    confidence: str | None = None
 
 
 class HealthResponse(BaseModel):
@@ -191,7 +192,12 @@ def create_app() -> FastAPI:
         agent = agents[request.mode]
         result = agent.answer(request.question)
         matches = [MatchResponse(source=m.source, chunk=m.chunk) for m in result.matches]
-        return AskResponse(answer=result.answer, mode=request.mode, matches=matches)
+        return AskResponse(
+            answer=result.answer,
+            mode=request.mode,
+            matches=matches,
+            confidence=result.confidence,
+        )
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

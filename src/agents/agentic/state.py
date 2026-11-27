@@ -19,3 +19,4 @@ class AgentState(TypedDict):
     observations: Annotated[list[Document], operator.add]
     action: str
     answer: str
+    confidence: str

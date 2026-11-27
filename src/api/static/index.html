@@ -30,6 +30,26 @@
         border-radius: 0.5rem;
         white-space: pre-wrap;
       }
+      .confidence {
+        display: inline-block;
+        margin-top: 0.75rem;
+        padding: 0.15rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 600;
+      }
+      .confidence-alta {
+        background: #e6f4ea;
+        color: #137333;
+      }
+      .confidence-media {
+        background: #fef7e0;
+        color: #b06000;
+      }
+      .confidence-baja {
+        background: #fce8e6;
+        color: #c5221f;
+      }
       .source {
         margin-top: 0.5rem;
         font-size: 0.9rem;
@@ -172,6 +192,12 @@
         });
         const data = await res.json();
         answerEl.textContent = data.answer;
+        if (data.confidence) {
+          const badge = document.createElement("span");
+          badge.className = `confidence confidence-${data.confidence}`;
+          badge.textContent = `Confianza: ${data.confidence}`;
+          answerEl.append(document.createElement("br"), badge);
+        }
         pipelineEl.innerHTML = PIPELINE_BY_MODE[data.mode](data.matches.length);
         pipelineEl.classList.remove("hidden");
         matchesEl.dataset.total = String(data.matches.length);

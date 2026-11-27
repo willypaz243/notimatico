@@ -89,7 +89,12 @@ def make_agentic_agent() -> AgenticAgent:
     graph = build_agentic_graph(
         chunk_store.vector_store.as_retriever(search_kwargs={"k": 5}),
         ScriptedChatModel(
-            responses=["Action: buscar cierto", "Action: responder", "Es falso segun la fuente."]
+            responses=[
+                "Action: buscar cierto",
+                "Action: responder",
+                "Es falso segun la fuente.",
+                "Confianza: alta",
+            ]
         ),
         max_searches=2,
     )
@@ -137,6 +142,7 @@ def test_ask_advanced_mode_answers_with_matches():
     data = response.json()
     assert data["answer"] == "Es falso segun la fuente."
     assert data["mode"] == "advanced"
+    assert data["confidence"] is None
     assert data["matches"][0]["chunk"] == chunk.text
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
@@ -163,6 +169,7 @@ def test_ask_agentic_mode_answers_with_matches():
     data = response.json()
     assert data["answer"] == "Es falso segun la fuente."
     assert data["mode"] == "agentic"
+    assert data["confidence"] == "alta"
     assert data["matches"][0]["chunk"] == chunk.text
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
@@ -218,6 +225,7 @@ def test_ask_naive_mode_answers_with_matches():
     data = response.json()
     assert data["answer"] == "Es falso segun la fuente."
     assert data["mode"] == "naive"
+    assert data["confidence"] is None
     assert data["matches"][0]["source"] == {
         "title": "Titulo de prueba",
         "verdict": "Falso",

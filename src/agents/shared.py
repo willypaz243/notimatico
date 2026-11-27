@@ -69,10 +69,13 @@ class Answer:
         answer: The generated answer text.
         matches: The retrieved chunks with their citations, ordered by
             relevance (best match first); empty when nothing was found.
+        confidence: The agent's self-grade ("alta", "media", "baja") when
+            the mode grades itself; None for the modes that don't.
     """
 
     answer: str
     matches: list[Match] = field(default_factory=list)
+    confidence: str | None = None
 
 
 def format_docs(docs: list[Document]) -> str:

@@ -14,7 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from qdrant_client import QdrantClient
 
-from src.agents.agentic.nodes import AnswerNode, DecideNode, SearchNode
+from src.agents.agentic.nodes import AnswerNode, DecideNode, GradeNode, SearchNode
 from src.agents.agentic.state import AgentState
 from src.config import get_settings
 
@@ -163,10 +163,12 @@ def build_agentic_graph(
     graph.add_node("decide", DecideNode(llm))
     graph.add_node("buscar", SearchNode(retriever))
     graph.add_node("answer", AnswerNode(llm))
+    graph.add_node("grade", GradeNode(llm))
     graph.add_edge(START, "decide")
     graph.add_conditional_edges(
         "decide", route_after_decision, {"buscar": "buscar", "answer": "answer"}
     )
     graph.add_edge("buscar", "decide")
-    graph.add_edge("answer", END)
+    graph.add_edge("answer", "grade")
+    graph.add_edge("grade", END)
     return graph.compile()

@@ -91,3 +91,52 @@ class AnswerNode:
             return {"answer": NO_MATCH_ANSWER}
         prompt = PROMPT.format(context=format_docs(documents), query=state["question"])
         return {"answer": self._chain.invoke(prompt)}
+
+
+# The grade judges only the answer's grounding in the context, so the
+# classifier sees both and picks one of three Spanish words.
+GRADE_PROMPT = PromptTemplate.from_template(
+    """Clasifica la confianza de la respuesta usando solo el contexto.
+La confianza es alta si cada afirmacion de la respuesta aparece en el contexto,
+media si la respuesta solo se apoya en parte del contexto,
+y baja si el contexto no respalda la respuesta.
+Responde solo una palabra: alta, media o baja.
+
+contexto: {context}
+
+respuesta: {answer}"""
+)
+
+GRADE_LEVELS = ("alta", "media", "baja")
+# A classifier that names no level shows caution, never an invented "alta".
+DEFAULT_LEVEL = "media"
+
+
+class Confidence:
+    """The self-grade word the classifier output contains, if any."""
+
+    def __init__(self, level: str) -> None:
+        self.level = level
+
+    @classmethod
+    def from_text(cls, text: str) -> "Confidence":
+        """Take the level word appearing earliest in the output."""
+        lowered = text.lower()
+        found = [(lowered.find(level), level) for level in GRADE_LEVELS if level in lowered]
+        if not found:
+            return cls(DEFAULT_LEVEL)
+        return cls(min(found)[1])
+
+
+class GradeNode:
+    """Ask the model to grade the generated answer against the context."""
+
+    def __init__(self, llm: Runnable) -> None:
+        self._chain = llm | StrOutputParser()
+
+    def __call__(self, state: AgentState) -> dict:
+        documents = list(state.get("observations", []))
+        if not documents:
+            return {"confidence": ""}
+        prompt = GRADE_PROMPT.format(context=format_docs(documents), answer=state.get("answer", ""))
+        return {"confidence": Confidence.from_text(self._chain.invoke(prompt)).level}

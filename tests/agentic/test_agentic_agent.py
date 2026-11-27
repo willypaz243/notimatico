@@ -8,7 +8,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.retrievers import BaseRetriever
 
 from src.agents.agentic.agent import AgenticAgent
-from src.agents.agentic.nodes import Decision
+from src.agents.agentic.nodes import Confidence, Decision
 from src.agents.factory import build_agentic_graph
 from src.agents.shared import NO_MATCH_ANSWER
 from tests.advanced.test_advanced_retriever import ECONOMIA, FUTBOL, PAN, make_store
@@ -71,6 +71,7 @@ def test_agent_answers_accumulating_the_chunks_of_its_searches():
             "Action: buscar seleccion futbol quito",
             "Action: responder",
             "La seleccion gano el partido.",
+            "Confianza: alta",
         ]
     )
 
@@ -108,7 +109,8 @@ def test_agent_stops_searching_after_the_search_budget():
     Given a scripted decider asking for a third search after two, when
     the agent answers, then exactly two searches ran, the answer node
     generated from both accumulated chunks (its prompt holds both), and
-    the model ran the budgeted 3 decisions + 1 generation = 4 calls.
+    the model ran the budgeted 3 decisions + 1 generation + 1 grade = 5
+    calls.
     """
     inner = make_store().as_retriever(search_kwargs={"k": 1})
     counting_retriever = CountingRetriever(inner=inner)
@@ -118,6 +120,7 @@ def test_agent_stops_searching_after_the_search_budget():
             "Action: buscar seleccion futbol quito",
             "Action: buscar pan",
             "Respuesta final.",
+            "Confianza: media",
         ]
     )
     graph = build_agentic_graph(counting_retriever, model, max_searches=2)
@@ -126,7 +129,7 @@ def test_agent_stops_searching_after_the_search_budget():
 
     assert counting_retriever.queries == ["economia nacional", "seleccion futbol quito"]
     assert result.answer == "Respuesta final."
-    assert len(model.prompts) == 4
+    assert len(model.prompts) == 5
     assert ECONOMIA in model.prompts[-1]
     assert FUTBOL in model.prompts[-1]
 
@@ -144,6 +147,7 @@ def test_agent_reports_a_chunk_found_by_two_searches_only_once():
             "Action: buscar economia nacional",
             "Action: responder",
             "Respuesta.",
+            "Confianza: alta",
         ]
     )
 
@@ -179,6 +183,7 @@ def test_agent_searches_the_query_written_after_a_reasoning_preamble():
             "Pienso que falta el precio del pan.\nAction: buscar pan\nfin.",
             "Action: responder",
             "El pan subio.",
+            "Confianza: alta",
         ]
     )
 
@@ -186,3 +191,41 @@ def test_agent_searches_the_query_written_after_a_reasoning_preamble():
 
     assert [match.chunk for match in result.matches] == [PAN]
     assert result.answer == "El pan subio."
+
+
+def test_agent_reports_the_grade_given_by_the_classifier():
+    """Given the loop ends with a graded answer, the Answer carries the grade.
+
+    Given a scripted loop that searches, answers, and the classifier
+    replying "Confianza: alta", when the agent answers, then the result
+    reports confidence "alta" next to the answer and its matches.
+    """
+    agent, _ = make_agent(
+        [
+            "Action: buscar economia nacional",
+            "Action: responder",
+            "La economia va bien.",
+            "Confianza: alta",
+        ]
+    )
+
+    result = agent.answer("economia nacional")
+
+    assert result.confidence == "alta"
+    assert [match.chunk for match in result.matches] == [ECONOMIA]
+
+
+def test_confidence_parser_takes_the_earliest_level_word():
+    """The parser reads the grade from the classifier's own sentences.
+
+    Given outputs with explanation around the word, several words in one
+    line, and no level word at all, then the parsed levels are "media"
+    (its word), "alta" (the earliest one), and "media" (the caution
+    default that never invents "alta").
+    """
+    assert Confidence.from_text("La respuesta es MEDIA porque cubre todo.").level == "media"
+    assert (
+        Confidence.from_text("Confianza: alta, aunque el contexto menciona una nota baja.").level
+        == "alta"
+    )
+    assert Confidence.from_text("el contexto cubre la respuesta").level == "media"

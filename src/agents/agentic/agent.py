@@ -19,9 +19,20 @@ class AgenticAgent:
     def answer(self, question: str) -> Answer:
         """Return the final answer with the accumulated chunks, once each."""
         state = self._graph.invoke(
-            {"question": question, "queries": [], "observations": [], "action": "", "answer": ""}
+            {
+                "question": question,
+                "queries": [],
+                "observations": [],
+                "action": "",
+                "answer": "",
+                "confidence": "",
+            }
         )
-        return Answer(answer=state["answer"], matches=self._distinct_matches(state["observations"]))
+        return Answer(
+            answer=state["answer"],
+            matches=self._distinct_matches(state["observations"]),
+            confidence=state["confidence"] or None,
+        )
 
     @staticmethod
     def _distinct_matches(documents: list) -> list[Match]:
