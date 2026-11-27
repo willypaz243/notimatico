@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from langchain_core.embeddings import Embeddings
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
 from langchain_core.messages import AIMessage
 from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
@@ -78,7 +79,11 @@ def make_advanced_agent() -> AdvancedAgent:
     chunk_store = ChunkStore(client, FakeEmbeddings(), TokenOverlapSparse())
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     chunk_store.store([chunk])
-    hybrid = build_advanced_retriever(chunk_store.vector_store, FirstNCompressor(top_n=5))
+    hybrid = build_advanced_retriever(
+        chunk_store.vector_store,
+        FirstNCompressor(top_n=5),
+        FakeListChatModel(responses=[""]),
+    )
     return AdvancedAgent(hybrid, RunnableLambda(FakeLLM()))
 
 

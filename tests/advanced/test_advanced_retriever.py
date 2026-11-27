@@ -3,6 +3,10 @@
 from langchain_core.documents import Document
 from langchain_core.documents.compressor import BaseDocumentCompressor
 from langchain_core.embeddings import Embeddings
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.language_models.fake_chat_models import FakeListChatModel
+from langchain_core.messages import AIMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_qdrant import QdrantVectorStore
 from langchain_qdrant.sparse_embeddings import SparseEmbeddings, SparseVector
 from qdrant_client import QdrantClient
@@ -33,17 +37,19 @@ def axis(index: int) -> list[float]:
 
 
 VECTORS = {MAESTROS: axis(0), ECONOMIA: axis(1), PAN: axis(2), FUTBOL: axis(3)}
-QUERY_VECTOR = axis(1)
+# Queries keep a fixed ECONOMIA axis; the sub-query used by the MultiQuery
+# tests gets its own axis so each search side ranks deterministically.
+QUERY_AXES = {"seleccion futbol quito": axis(3)}
 
 
 class MapEmbeddings(Embeddings):
-    """Per-text vectors from a map, with a fixed query vector, no model."""
+    """Per-text vectors from a map, with mapped query axes, no model."""
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return [VECTORS.get(text, axis(0)) for text in texts]
 
     def embed_query(self, text: str) -> list[float]:
-        return list(QUERY_VECTOR)
+        return list(QUERY_AXES.get(text, axis(1)))
 
 
 class TokenOverlapSparse(SparseEmbeddings):
@@ -80,10 +86,34 @@ class FirstNCompressor(BaseDocumentCompressor):
         return list(documents)[: self.top_n]
 
 
+class RecordingGenerator(BaseChatModel):
+    """Generator answering with fixed text, remembering every prompt it saw."""
+
+    answer: str
+    seen: list[str] = []
+
+    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
+        self.seen.append(messages[0].text)
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=self.answer))])
+
+    @property
+    def _llm_type(self) -> str:
+        return "recording-generator"
+
+
 def dense_only(store: QdrantVectorStore, k: int) -> list[Document]:
     """The same points searched with the dense vector alone."""
     dense_store = QdrantVectorStore(store.client, store.collection_name, embedding=MapEmbeddings())
     return dense_store.as_retriever(search_kwargs={"k": k}).invoke("EVO MORALES")
+
+
+def without_subqueries(
+    store: QdrantVectorStore, compressor: BaseDocumentCompressor, candidates: int
+):
+    """The assembled retriever with a generator that proposes no variants."""
+    return build_advanced_retriever(
+        store, compressor, FakeListChatModel(responses=[""]), candidates
+    )
 
 
 def test_hybrid_retriever_finds_the_lexical_only_chunk():
@@ -96,7 +126,7 @@ def test_hybrid_retriever_finds_the_lexical_only_chunk():
     (BM25) side carried it.
     """
     store = make_store()
-    retriever = build_advanced_retriever(store, FirstNCompressor(top_n=10), candidates=2)
+    retriever = without_subqueries(store, FirstNCompressor(top_n=10), candidates=2)
 
     results = retriever.invoke("EVO MORALES")
 
@@ -112,7 +142,7 @@ def test_hybrid_retriever_returns_a_chunk_found_by_both_sides_once():
     one document carries that text: Qdrant fuses per point, not per side.
     """
     store = make_store()
-    retriever = build_advanced_retriever(store, FirstNCompressor(top_n=10), candidates=3)
+    retriever = without_subqueries(store, FirstNCompressor(top_n=10), candidates=3)
 
     results = retriever.invoke("economia nacional")
 
@@ -129,7 +159,7 @@ def test_hybrid_retriever_returns_the_compressor_top_n():
     exactly those two chunks come back, economy first.
     """
     store = make_store()
-    retriever = build_advanced_retriever(store, FirstNCompressor(top_n=2), candidates=2)
+    retriever = without_subqueries(store, FirstNCompressor(top_n=2), candidates=2)
 
     results = retriever.invoke("economia nacional pan")
 
@@ -141,8 +171,95 @@ def test_hybrid_retriever_returns_the_compressor_top_n():
 def test_hybrid_retriever_on_empty_collection_finds_nothing():
     """Given an empty collection, the assembled retriever answers with []."""
     chunk_store = ChunkStore(QdrantClient(":memory:"), MapEmbeddings(), TokenOverlapSparse())
-    retriever = build_advanced_retriever(
+    retriever = without_subqueries(
         chunk_store.vector_store, FirstNCompressor(top_n=5), candidates=5
     )
 
     assert retriever.invoke("cualquier cosa") == []
+
+
+def test_subquery_recovers_a_chunk_the_original_query_misses():
+    """Given a generated sub-query with its own angle, its chunk joins the results.
+
+    Given "economia nacional" alone only ever retrieves the economy chunk
+    (fixed dense axis, sparse overlap), when the assembled retriever also
+    asks the generator — a fake answering "seleccion futbol quito" — then
+    the results include the football chunk: the sub-query opened the door
+    the original wording could not.
+    """
+    store = make_store()
+    retriever = build_advanced_retriever(
+        store,
+        FirstNCompressor(top_n=10),
+        FakeListChatModel(responses=["seleccion futbol quito"]),
+        candidates=1,
+    )
+
+    baseline = store.as_retriever(search_kwargs={"k": 1}).invoke("economia nacional")
+    results = retriever.invoke("economia nacional")
+
+    assert [document.page_content for document in baseline] == [ECONOMIA]
+    contents = [document.page_content for document in results]
+    assert FUTBOL in contents
+    assert ECONOMIA in contents
+
+
+def test_subqueries_finding_the_same_chunk_yield_one_copy():
+    """Given every query finds the economy chunk, the union keeps one copy.
+
+    Given the generator answers with the very same wording as the question,
+    when "economia nacional" is asked, then exactly one document carries
+    the economy text: the multi-query union deduplicates identical chunks.
+    """
+    store = make_store()
+    retriever = build_advanced_retriever(
+        store,
+        FirstNCompressor(top_n=10),
+        FakeListChatModel(responses=["economia nacional"]),
+        candidates=1,
+    )
+
+    results = retriever.invoke("economia nacional")
+
+    copies = [document for document in results if document.page_content == ECONOMIA]
+    assert len(copies) == 1
+
+
+def test_compressor_cuts_the_subquery_union_to_its_top_n():
+    """Given the union is bigger than top_n, only the union front survives.
+
+    Given the sub-query finds the football chunk and the original query the
+    economy one, when the compressor keeps just its first document, then
+    the retriever returns the single football chunk: the sub-queries merge
+    first and the compressor runs once over the whole union.
+    """
+    store = make_store()
+    retriever = build_advanced_retriever(
+        store,
+        FirstNCompressor(top_n=1),
+        FakeListChatModel(responses=["seleccion futbol quito"]),
+        candidates=1,
+    )
+
+    results = retriever.invoke("economia nacional")
+
+    assert [document.page_content for document in results] == [FUTBOL]
+
+
+def test_generator_receives_the_question_in_the_spanish_prompt():
+    """The reformulation prompt arrives in Spanish with the question inside.
+
+    Given a generator that records its prompts, when the assembled
+    retriever asks for sub-queries of "economia nacional", then the
+    recorded prompt is the Spanish reformulation instruction with the
+    question embedded in it.
+    """
+    store = make_store()
+    generator = RecordingGenerator(answer="seleccion futbol quito")
+    retriever = build_advanced_retriever(store, FirstNCompressor(top_n=10), generator, candidates=1)
+
+    retriever.invoke("economia nacional")
+
+    prompt = generator.seen[0]
+    assert "economia nacional" in prompt
+    assert "Pregunta original" in prompt

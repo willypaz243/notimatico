@@ -1,8 +1,10 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
-from langchain_classic.retrievers import ContextualCompressionRetriever
+from langchain_classic.retrievers import ContextualCompressionRetriever, MultiQueryRetriever
 from langchain_core.documents.compressor import BaseDocumentCompressor
 from langchain_core.embeddings import Embeddings
+from langchain_core.language_models import BaseLanguageModel
+from langchain_core.prompts.prompt import PromptTemplate
 from langchain_core.retrievers import BaseRetriever
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_openai import ChatOpenAI
@@ -27,13 +29,32 @@ def build_embeddings() -> Embeddings:
 
 
 def build_llm() -> ChatOpenAI:
-    """Create the chat model configured for answer generation."""
+    """Create the chat model configured for answer generation.
+
+    top_k, min_p and the repetition penalty are llama.cpp extras: they
+    travel through ``extra_body`` (the strict OpenAI SDK signature
+    rejects them as top-level parameters); ``seed`` is a first-class
+    ChatOpenAI parameter. The fixed seed keeps the demo reproducible
+    while temperature stays above zero.
+    """
     llm = get_settings().llm
     return ChatOpenAI(
         model=llm.model,
         base_url=llm.base_url,
         api_key=llm.api_key.get_secret_value(),
-        temperature=0,
+        temperature=llm.temperature,
+        top_p=llm.top_p,
+        max_tokens=llm.max_tokens,
+        seed=llm.seed,
+        # The local model is a reasoning model: without a budget it spends
+        # most of the generation on thinking (and sometimes answers with
+        # empty content). "low" keeps the demo fast.
+        reasoning_effort=llm.reasoning_effort,
+        extra_body={
+            "top_k": llm.top_k,
+            "min_p": llm.min_p,
+            "repetition_penalty": llm.repetition_penalty,
+        },
     )
 
 
@@ -78,18 +99,37 @@ def build_hybrid_vector_store() -> QdrantVectorStore:
     )
 
 
+SUBQUERIES_PROMPT = PromptTemplate(
+    input_variables=["question"],
+    template=(
+        "Eres un asistente que reformula preguntas para buscar verificaciones "
+        "en una base de datos. Escribe exactamente 2 versiones distintas de la "
+        "pregunta, cada una desde un angulo diferente (sinonimos, la entidad "
+        "central), que recuperen los mismos documentos. Responde solo las 2 "
+        "versiones, una por linea, sin numeros ni explicaciones. "
+        "Pregunta original: {question}"
+    ),
+)
+
+
 def build_advanced_retriever(
     store: QdrantVectorStore,
     compressor: BaseDocumentCompressor,
+    llm: BaseLanguageModel,
     candidates: int = 20,
 ) -> BaseRetriever:
     """Assemble the Advanced mode retrieval pipeline as one LangChain retriever.
 
-    Each query runs inside Qdrant as a hybrid search (dense + IDF-modified
-    sparse, fused by reciprocal rank) taking ``candidates`` points; the
-    compressor reranks those candidates down to its ``top_n``.
+    The LLM rewrites the question into sub-queries (plus the original one);
+    each is fused inside Qdrant (dense + IDF-modified sparse, reciprocal
+    rank) taking ``candidates`` points, and the union of all searches is
+    reranked once by the compressor down to its ``top_n``.
     """
     hybrid_retriever = store.as_retriever(search_kwargs={"k": candidates})
-    return ContextualCompressionRetriever(
-        base_compressor=compressor, base_retriever=hybrid_retriever
+    subqueries = MultiQueryRetriever.from_llm(
+        retriever=hybrid_retriever,
+        llm=llm,
+        prompt=SUBQUERIES_PROMPT,
+        include_original=True,
     )
+    return ContextualCompressionRetriever(base_compressor=compressor, base_retriever=subqueries)

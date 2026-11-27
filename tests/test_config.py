@@ -1,13 +1,14 @@
 """Settings centralize all runtime configuration in one object."""
 
-from src.config import get_settings
+from src.config import Settings, get_settings
 
 
 def test_defaults_are_available_without_environment(monkeypatch):
     monkeypatch.delenv("COCHA_QDRANT__URL", raising=False)
     monkeypatch.delenv("COCHA_LLM__MODEL", raising=False)
 
-    settings = get_settings()
+    # _env_file=None: the defaults in code, whatever the local .env sets.
+    settings = Settings(_env_file=None)
 
     assert settings.qdrant.collection == "verifications"
     assert settings.llm.model == "swift-1.5-iq3_xxs"

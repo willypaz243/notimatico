@@ -129,13 +129,15 @@ def get_advanced_agent(
 ) -> AdvancedAgent:
     """FastAPI dependency: the Advanced agent, assembled by the dependency system.
 
-    Hybrid fusion (dense + sparse, reciprocal rank) runs inside Qdrant;
-    rerank (Compression) lives inside the assembled retriever; tests
+    Sub-queries are written by the same chat model that answers; hybrid
+    fusion (dense + sparse, reciprocal rank) runs inside Qdrant per query;
+    rerank (Compression) lives on top of the sub-query union; tests
     replace it through ``app.dependency_overrides[get_advanced_agent]``.
     """
     hybrid = build_advanced_retriever(
         store,
         compressor,
+        llm,
         candidates=get_settings().agent.candidates,
     )
     return AdvancedAgent(hybrid, llm)
