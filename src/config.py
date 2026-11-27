@@ -14,6 +14,7 @@ class QdrantConfig(BaseModel):
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_device: str = "cpu"
     vector_size: int = 384
+    sparse_model: str = "Qdrant/bm25"
 
 
 class LlmConfig(BaseModel):
@@ -49,7 +50,6 @@ class AgentConfig(BaseModel):
     top_k: int = 5
     candidates: int = 20
     rerank_model: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
-    lexical_cache: str = "data/bm25.pkl"
 
 
 class Settings(BaseSettings):

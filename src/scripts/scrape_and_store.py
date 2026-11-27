@@ -5,7 +5,7 @@ import sys
 import requests
 from qdrant_client import QdrantClient
 
-from src.agents.factory import build_embeddings
+from src.agents.factory import build_embeddings, build_sparse_embeddings
 from src.config import get_settings
 from src.db.store import ChunkStore
 from src.scripts.lib.scraper import Scraper
@@ -29,7 +29,11 @@ def run(page_count: int, store: ChunkStore, session: requests.Session | None = N
 def main() -> None:
     """Entry point: assemble the dependencies and scrape against the configured Qdrant."""
     page_count = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-    store = ChunkStore(QdrantClient(get_settings().qdrant.url), build_embeddings())
+    store = ChunkStore(
+        QdrantClient(get_settings().qdrant.url),
+        build_embeddings(),
+        build_sparse_embeddings(),
+    )
     run(page_count, store)
 
 

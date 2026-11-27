@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from src.agents.advanced.agent import AdvancedAgent
 from src.agents.factory import (
     build_advanced_retriever,
-    build_lexical_index,
+    build_hybrid_vector_store,
     build_llm,
     build_retriever,
     build_vector_store,
@@ -94,19 +94,14 @@ def get_naive_agent(
 
 
 @lru_cache
-def get_lexical_index(
-    store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
-) -> BaseRetriever:
-    """FastAPI dependency: the BM25 index over every stored chunk.
+def get_hybrid_vector_store() -> QdrantVectorStore:
+    """FastAPI dependency: the store Advanced mode searches (dense + sparse fused).
 
-    The index is cached on disk (``COCHA_AGENT__LEXICAL_CACHE``) and reloaded
-    while the collection keeps its point count, so the app starts fast.
+    The collection points carry both vector representations (the scraper
+    writes them), so Qdrant fuses both searches per query with reciprocal
+    rank fusion; Naive mode keeps using the dense-only store.
     """
-    return build_lexical_index(
-        store,
-        get_settings().agent.candidates,
-        cache_path=Path(get_settings().agent.lexical_cache),
-    )
+    return build_hybrid_vector_store()
 
 
 @lru_cache
@@ -128,20 +123,18 @@ def get_rerank_compressor() -> CrossEncoderReranker:
 
 
 def get_advanced_agent(
-    store: Annotated[QdrantVectorStore, Depends(get_vector_store)],
-    lexical_index: Annotated[BaseRetriever, Depends(get_lexical_index)],
+    store: Annotated[QdrantVectorStore, Depends(get_hybrid_vector_store)],
     compressor: Annotated[CrossEncoderReranker, Depends(get_rerank_compressor)],
     llm: Annotated[ChatOpenAI, Depends(get_llm)],
 ) -> AdvancedAgent:
     """FastAPI dependency: the Advanced agent, assembled by the dependency system.
 
-    Fusion (Ensemble) and rerank (Compression) live inside the assembled
-    retriever; tests replace it through
-    ``app.dependency_overrides[get_advanced_agent]``.
+    Hybrid fusion (dense + sparse, reciprocal rank) runs inside Qdrant;
+    rerank (Compression) lives inside the assembled retriever; tests
+    replace it through ``app.dependency_overrides[get_advanced_agent]``.
     """
     hybrid = build_advanced_retriever(
         store,
-        lexical_index,
         compressor,
         candidates=get_settings().agent.candidates,
     )

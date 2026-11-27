@@ -4,9 +4,10 @@ import uuid
 
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
-from langchain_qdrant import QdrantVectorStore
+from langchain_qdrant import QdrantVectorStore, RetrievalMode
+from langchain_qdrant.sparse_embeddings import SparseEmbeddings
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams
+from qdrant_client.models import Distance, Modifier, SparseVectorParams, VectorParams
 
 from src.config import Settings, get_settings
 from src.db.article import Chunk
@@ -15,7 +16,10 @@ from src.db.article import Chunk
 class ChunkStore:
     """Stores verification chunks in a Qdrant collection.
 
-    The client and the embedder are injected, built by the entry points.
+    The client and the embedders are injected, built by the entry points.
+    With a sparse embedder the collection gains a BM25-style sparse vector
+    (IDF-modified) and every stored point carries both representations,
+    so Qdrant itself can run hybrid searches over the same points.
 
     Attributes:
         client: Qdrant client that holds the collection.
@@ -27,15 +31,27 @@ class ChunkStore:
         self,
         client: QdrantClient,
         embeddings: Embeddings,
+        sparse_embeddings: SparseEmbeddings | None = None,
         settings: Settings | None = None,
     ):
         self.client = client
+        self.embeddings = embeddings
+        self.sparse_embeddings = sparse_embeddings
         self.settings = settings or get_settings()
         self.ensure_collection()
-        self.vector_store = QdrantVectorStore(
-            client,
+        self.vector_store = self._make_vector_store()
+
+    def _make_vector_store(self) -> QdrantVectorStore:
+        if self.sparse_embeddings is None:
+            return QdrantVectorStore(
+                self.client, self.settings.qdrant.collection, embedding=self.embeddings
+            )
+        return QdrantVectorStore(
+            self.client,
             self.settings.qdrant.collection,
-            embedding=embeddings,
+            embedding=self.embeddings,
+            retrieval_mode=RetrievalMode.HYBRID,
+            sparse_embedding=self.sparse_embeddings,
         )
 
     def store(self, chunks: list[Chunk]) -> int:
@@ -80,7 +96,20 @@ class ChunkStore:
         qdrant = self.settings.qdrant
         if self.client.collection_exists(qdrant.collection):
             return
+        if self.sparse_embeddings is None:
+            self.client.create_collection(
+                qdrant.collection,
+                vectors_config=VectorParams(size=qdrant.vector_size, distance=Distance.COSINE),
+            )
+            return
         self.client.create_collection(
             qdrant.collection,
-            vectors_config=VectorParams(size=qdrant.vector_size, distance=Distance.COSINE),
+            vectors_config={
+                QdrantVectorStore.VECTOR_NAME: VectorParams(
+                    size=qdrant.vector_size, distance=Distance.COSINE
+                )
+            },
+            sparse_vectors_config={
+                QdrantVectorStore.SPARSE_VECTOR_NAME: SparseVectorParams(modifier=Modifier.IDF)
+            },
         )

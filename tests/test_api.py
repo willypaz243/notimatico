@@ -9,12 +9,12 @@ from langchain_core.runnables import RunnableLambda
 from qdrant_client import QdrantClient
 
 from src.agents.advanced.agent import AdvancedAgent
-from src.agents.factory import build_advanced_retriever, build_lexical_index, build_retriever
+from src.agents.factory import build_advanced_retriever, build_retriever
 from src.agents.naive.agent import NaiveAgent
 from src.api.app import create_app, get_advanced_agent, get_naive_agent
 from src.db.article import Verification
 from src.db.store import ChunkStore
-from tests.advanced.test_advanced_retriever import FirstNCompressor
+from tests.advanced.test_advanced_retriever import FirstNCompressor, TokenOverlapSparse
 from tests.advanced.test_agent import RetrieverThatFindsNothing
 
 ARTICLE_HTML = """
@@ -73,17 +73,12 @@ def make_client(agent: NaiveAgent, advanced_agent: AdvancedAgent | None = None) 
 
 
 def make_advanced_agent() -> AdvancedAgent:
-    """Advanced agent over a collection holding one stored chunk, with fake compressor."""
+    """Advanced agent over a hybrid collection holding one stored chunk."""
     client = QdrantClient(":memory:")
-    chunk_store = ChunkStore(client, FakeEmbeddings())
+    chunk_store = ChunkStore(client, FakeEmbeddings(), TokenOverlapSparse())
     chunk = Verification.from_html(ARTICLE_HTML, ARTICLE_URL).chunks()[0]
     chunk_store.store([chunk])
-    store = chunk_store.vector_store
-    hybrid = build_advanced_retriever(
-        store,
-        build_lexical_index(store, 5),
-        FirstNCompressor(top_n=5),
-    )
+    hybrid = build_advanced_retriever(chunk_store.vector_store, FirstNCompressor(top_n=5))
     return AdvancedAgent(hybrid, RunnableLambda(FakeLLM()))
 
 
