@@ -7,7 +7,6 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
 from langchain_classic.retrievers.document_compressors import CrossEncoderReranker
-from langchain_community.cross_encoders.huggingface import HuggingFaceCrossEncoder
 from langchain_core.retrievers import BaseRetriever
 from langchain_openai import ChatOpenAI
 from langchain_qdrant import QdrantVectorStore
@@ -20,6 +19,7 @@ from src.agents.factory import (
     build_agentic_graph,
     build_hybrid_vector_store,
     build_llm,
+    build_rerank_compressor,
     build_retriever,
     build_vector_store,
 )
@@ -109,20 +109,8 @@ def get_hybrid_vector_store() -> QdrantVectorStore:
 
 @lru_cache
 def get_rerank_compressor() -> CrossEncoderReranker:
-    """FastAPI dependency: the cross-encoder reranking compressor.
-
-    The HuggingFaceCrossEncoder wrapper loads the model with the CPU device
-    on first use, keeping it from contending with the LLM server for GPU
-    memory.
-    """
-    agent = get_settings().agent
-    return CrossEncoderReranker(
-        model=HuggingFaceCrossEncoder(
-            model_name=agent.rerank_model,
-            model_kwargs={"device": "cpu"},
-        ),
-        top_n=agent.top_k,
-    )
+    """FastAPI dependency: the cross-encoder reranking compressor from the factory."""
+    return build_rerank_compressor()
 
 
 def get_advanced_agent(

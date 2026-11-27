@@ -1,6 +1,8 @@
 """Instantiation of the components agents share: LLM, retriever and vector store."""
 
 from langchain_classic.retrievers import ContextualCompressionRetriever, MultiQueryRetriever
+from langchain_classic.retrievers.document_compressors import CrossEncoderReranker
+from langchain_community.cross_encoders.huggingface import HuggingFaceCrossEncoder
 from langchain_core.documents.compressor import BaseDocumentCompressor
 from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseLanguageModel
@@ -65,6 +67,23 @@ def build_llm() -> ChatOpenAI:
 def build_retriever(store: QdrantVectorStore) -> BaseRetriever:
     """Create the top-k retriever over a verification vector store."""
     return store.as_retriever(search_kwargs={"k": get_settings().agent.top_k})
+
+
+def build_rerank_compressor() -> CrossEncoderReranker:
+    """Create the cross-encoder reranking compressor for the Advanced pipeline.
+
+    The HuggingFaceCrossEncoder wrapper loads the model with the CPU device
+    on first use, keeping it from contending with the LLM server for GPU
+    memory.
+    """
+    agent = get_settings().agent
+    return CrossEncoderReranker(
+        model=HuggingFaceCrossEncoder(
+            model_name=agent.rerank_model,
+            model_kwargs={"device": "cpu"},
+        ),
+        top_n=agent.top_k,
+    )
 
 
 def build_sparse_embeddings() -> SparseEmbeddings:
