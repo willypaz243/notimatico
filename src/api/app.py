@@ -1,9 +1,11 @@
 """FastAPI app exposing the Naive agent endpoint and the demo page."""
 
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 
+import uvicorn
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
 from langchain_classic.retrievers.document_compressors import CrossEncoderReranker
@@ -243,3 +245,9 @@ def create_app() -> FastAPI:
         return FileResponse(STATIC_DIR / "index.html")
 
     return app
+
+
+def main() -> None:
+    """Entry point: serve the demo API, on port 8000 by default."""
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+    uvicorn.run(create_app(), host="127.0.0.1", port=port)

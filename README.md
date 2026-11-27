@@ -38,7 +38,7 @@ confianza (`alta` / `media` / `baja`).
 ## Arquitectura
 
 ```mermaid
-flowchart LR
+flowchart TD
     W[WordPress UMSS<br/>API REST] -->|Scraper| A[Article / Chunks]
     A -->|embeddings densos + BM25| Q[(Qdrant<br/>umss_noticias)]
     Q --> N[Naive]
@@ -57,18 +57,19 @@ Requisitos: **Python ≥ 3.13**, [uv](https://docs.astral.sh/uv/), **Docker** y
 git clone <repo>
 cd cocha-ai
 cp .env.example .env
-uv sync
+uv sync                            # instala también los comandos cocha-*
 
-docker compose up -d qdrant          # base vectorial en localhost:6333
-ollama pull lfm3:cpu                 # modelo para responder (100% local)
+docker compose up -d qdrant        # base vectorial en localhost:6333
+ollama pull lfm3                   # modelo para responder (100% local)
 
-set -a; source .env; set +a
-uv run python -m src.scripts.scrape_and_store 15   # ~150 noticias / ~2900 chunks
-uv run uvicorn src.api.app:create_app --factory --port 8000
+uv run cocha-index 15              # recolectar e indexar: ~150 noticias / ~2900 chunks
+uv run cocha-api                   # demo en http://127.0.0.1:8000
 ```
 
-El escrapeo es idempotente: repite el comando y hace *upsert* por URL y
-fragmento, sin duplicar.
+Los comandos leen la configuración de `.env` automáticamente (no hace falta
+exportarla en la shell). `cocha-index <páginas>` es idempotente: lo repetís y
+hace *upsert* por URL y fragmento, sin duplicar. `cocha-api [puerto]` usa el
+8000 por defecto.
 
 ## API
 

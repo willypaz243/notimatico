@@ -1,3 +1,12 @@
+[build-system]
+requires = ["setuptools>=75.2"]
+build-backend = "setuptools.build_meta"
+
+# src/ is a PEP 420 namespace package tree; setuptools needs the namespace flag.
+[tool.setuptools.packages.find]
+include = ["src*"]
+namespaces = true
+
 [project]
 name = "cocha-ai"
 version = "0.1.0"
@@ -21,6 +30,11 @@ dependencies = [
     "requests>=2.34.2",
     "sentence-transformers>=6.3.0",
 ]
+
+# Console scripts installed by ``uv sync``; run them with ``uv run <name>``.
+[project.scripts]
+cocha-index = "src.scripts.scrape_and_store:main"
+cocha-api = "src.api.app:main"
 
 [dependency-groups]
 dev = [
