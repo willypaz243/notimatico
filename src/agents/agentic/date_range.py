@@ -69,3 +69,18 @@ class DateRange:
         """
         span = (self.end - self.start).days + 1
         return DateRange(self.start - timedelta(days=span), self.end)
+
+    def widens(self, previous: "DateRange") -> bool:
+        """Check that this window strictly extends a previous search window.
+
+        Reformulations may choose a wider range but never one that drops
+        dates already searched.
+
+        Args:
+            previous: The window used by the preceding search.
+
+        Returns:
+            True when this window starts earlier and ends no earlier than
+            the previous one.
+        """
+        return self.start < previous.start and self.end >= previous.end

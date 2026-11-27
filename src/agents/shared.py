@@ -10,7 +10,8 @@ NO_MATCH_ANSWER = "No encontré ninguna noticia relevante para tu pregunta."
 
 PROMPT = PromptTemplate.from_template(
     """Responde en español usando solo la información del contexto.
-Si el contexto no contiene la respuesta, di "No tengo información sobre eso".
+Si no hay fragmentos relevantes, di "No tengo información sobre eso".
+Si hay fragmentos relevantes, responde con lo que dicen aunque sea parcial.
 Cuando la pregunta hable de fechas, novedades o actualidad, usa la fecha
 de publicación de cada fragmento y no presentes noticias antiguas como recientes.
 

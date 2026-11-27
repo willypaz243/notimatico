@@ -15,6 +15,7 @@ Hoy es {today}.
 Pregunta: {question}
 
 Si necesitas evidencias de noticias de la UMSS para responder con fuentes, decide buscar y formula la mejor consulta de busqueda (usa las palabras y la entidad central de la pregunta).
+La consulta debe llevar solo palabras, sin comillas; por ejemplo: beca google. No anadas el nombre completo de la universidad si la pregunta no lo menciona.
 Agrega al final de la consulta un rango de publicacion entre corchetes: [AAAA] para un anno, [AAAA:AAAA] para varios, o [AAAA-MM-DD:AAAA-MM-DD] para fechas exactas. Para preguntas sobre ultimas novedades usa [{year}].
 Si la pregunta es un saludo, conversacion o conocimiento general que no requiere noticias de la UMSS, decide responder directamente.
 Responde exactamente una linea, una de estas dos opciones:
@@ -40,8 +41,8 @@ Fragmentos encontrados hasta ahora:
 {observations}
 
 Si los fragmentos respaldan una respuesta suficiente para la pregunta, decide que el contexto es suficiente.
-Si no, escribe una consulta nueva que pueda encontrar lo que falta: otras palabras, sinonimos o la entidad central.
-Agrega al final un rango de publicacion entre corchetes. Si falta informacion o los fragmentos son antiguos para una pregunta sobre novedades, amplia el rango anterior hacia atras (por ejemplo [2026] -> [2025:2026]).
+Si no, escribe una consulta nueva que pueda encontrar lo que falta: otras palabras, sinonimos o la entidad central. No repitas la consulta anterior.
+Agrega al final un rango de publicacion entre corchetes. El rango debe empezar antes que el anterior y no terminar antes; si no, se ampliara automaticamente. Si falta informacion o los fragmentos son antiguos para una pregunta sobre novedades, amplia el rango anterior hacia atras (por ejemplo [2026] -> [2025:2026]).
 Responde exactamente una linea, una de estas dos opciones:
 Action: suficiente
 Action: reformular <consulta> [rango]"""

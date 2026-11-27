@@ -210,7 +210,8 @@ class ContextDecisionNode:
         Returns:
             A partial state whose ``action`` is the reformulation to
             search next and ``windows`` its date range, empty when the
-            context suffices.
+            context suffices. An explicitly written range is honored only
+            when it truly widens the previous one.
         """
         today = date.today()
         labels = state.get("windows", [])
@@ -229,6 +230,8 @@ class ContextDecisionNode:
         if not decision.query:
             return {"action": ""}
         window = decision.window or (previous.widened() if previous else DateRange.recent(today))
+        if previous is not None and not window.widens(previous):
+            window = previous.widened()
         return {"action": decision.query, "windows": [window.label]}
 
 

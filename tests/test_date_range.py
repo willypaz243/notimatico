@@ -32,3 +32,13 @@ def test_widening_keeps_the_end_and_doubles_the_span():
     window = DateRange(date(2026, 1, 1), date(2026, 12, 31)).widened()
 
     assert window == DateRange(date(2025, 1, 1), date(2026, 12, 31))
+
+
+def test_widens_rejects_a_repeated_or_narrower_window():
+    """A reformulation must reach further back without dropping newer dates."""
+    previous = DateRange(date(2026, 1, 1), date(2026, 12, 31))
+
+    assert previous.widened().widens(previous)
+    assert not previous.widens(previous)
+    assert not DateRange(date(2025, 1, 1), date(2025, 12, 31)).widens(previous)
+    assert not DateRange(date(2020, 1, 1), date(2026, 11, 30)).widens(previous)

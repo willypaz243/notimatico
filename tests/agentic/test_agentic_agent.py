@@ -183,6 +183,40 @@ def test_reformulation_can_choose_an_arbitrary_window():
     assert factory.windows[1] == DateRange.from_text("2020:2026")
 
 
+def test_reformulation_cannot_repeat_the_previous_window():
+    """A model writing the same range again falls back to automatic widening."""
+    agent, _, factory = make_recording_agent(
+        [
+            "Action: buscar noticias [2026]",
+            "Action: reformular noticias [2026-01-01:2026-12-31]",
+            "Action: suficiente",
+            "Respuesta.",
+            "Confianza: alta",
+        ]
+    )
+
+    agent.answer("noticias")
+
+    assert factory.windows == [WINDOW_2026, WINDOW_2026.widened()]
+
+
+def test_reformulation_cannot_drop_the_newest_dates():
+    """A range ending before the previous one would exclude known news."""
+    agent, _, factory = make_recording_agent(
+        [
+            "Action: buscar noticias [2026]",
+            "Action: reformular noticias [2020:2025]",
+            "Action: suficiente",
+            "Respuesta.",
+            "Confianza: alta",
+        ]
+    )
+
+    agent.answer("noticias")
+
+    assert factory.windows == [WINDOW_2026, WINDOW_2026.widened()]
+
+
 def test_offtopic_question_gets_a_direct_answer_without_searching():
     """Given the entry decider calls the question off-topic, nothing is searched.
 
